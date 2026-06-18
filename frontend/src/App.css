@@ -1,0 +1,269 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
+
+/* ==========================================================================
+   1. GLOBAL ARCHITECTURE & FONTS
+   ========================================================================== */
+:root {
+  font-family: 'Manrope', 'Segoe UI', sans-serif;
+  line-height: 1.6;
+  font-weight: 400;
+  color: #0f172a;
+  background-color: #f8fafc;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-fooojf4o-nt-smoothing: grayscale;
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: #c7d2fe;
+  color: #0f172a;
+}
+
+/* ==========================================================================
+   2. MASTER WORKSPACE LAYOUT & FRAMES
+   ========================================================================== */
+.app-shell {
+  min-height: 100vh;
+  padding: 1.5rem 2rem;
+  background-color: #f8fafc;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 12px;
+  background-color: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #1e293b;
+  min-height: 72px;
+}
+
+.app-content {
+  margin-top: 1rem;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+/* ==========================================================================
+   3. CORPORATE STYLES & ACCENT UTILITIES
+   ========================================================================== */
+.bg-slate-900 { background-color: #0f172a !important; }
+.bg-slate-800 { background-color: #1e293b !important; }
+.text-slate-500 { color: #64748b !important; }
+.text-slate-600 { color: #475569 !important; }
+.text-slate-700 { color: #334155 !important; }
+.text-slate-800 { color: #1e293b !important; }
+.border-slate-200 { border-color: #e2e8f0 !important; }
+.text-white-50 { color: rgba(255, 255, 255, 0.85) !important; }
+.border-secondary-subtle { border-color: rgba(255, 255, 255, 0.1) !important; }
+.border-warning { border-color: #f59e0b !important; }
+
+.hover-bg-light:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+.tracking-wider { letter-spacing: 0.06em; }
+.bg-success-subtle { background-color: #d1fae5 !important; }
+.bg-warning-subtle { background-color: #fef3c7 !important; color: #92400e !important; }
+.bg-primary-subtle { background-color: #dbeafe !important; color: #1e40af !important; }
+
+.eyebrow {
+  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.bg-outline {
+  display: inline-block;
+  padding: 0.15rem 0.4rem;
+  border-radius: 6px;
+  border: 1px dashed #cbd5e1;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  color: #334155;
+  background: #f1f5f9;
+  font-weight: 600;
+}
+
+/* Polished User Header Badge Box */
+.nav-user-tag {
+  background-color: #1e293b;
+  border: 1px solid #334155;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+}
+
+.user-dot {
+  width: 6px;
+  height: 6px;
+  background-color: #10b981;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* ==========================================================================
+   4. DATA TABLES & ELEMENT ALIGNMENTS
+   ========================================================================== */
+.table-responsive {
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+.table thead th {
+  border-bottom: 2px solid #e2e8f0;
+  color: #475569;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  font-weight: 700;
+  padding: 0.75rem 1rem;
+  background-color: #f8fafc !important;
+}
+
+.table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #334155;
+}
+
+/* ==========================================================================
+   5. UNIFIED INPUT FORM FIELDS ACTIONS
+   ========================================================================== */
+.form-control, .form-select {
+  border-radius: 8px !important;
+  border: 1px solid #cbd5e1 !important;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.92rem;
+  transition: all 0.15s ease-in-out;
+}
+
+.form-control:focus, .form-select:focus {
+  border-color: #64748b !important;
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.12) !important;
+}
+
+.form-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.btn-primary {
+  background-color: #0f172a !important;
+  border-color: #0f172a !important;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: #1e293b !important;
+  border-color: #1e293b !important;
+}
+
+/* ==========================================================================
+   6. ADMIN INFRASTRUCTURE DISPATCHER PANELS
+   ========================================================================== */
+.admin-shell {
+  min-height: 100vh;
+  padding: 1.5rem 2rem;
+  background: #f8fafc;
+}
+
+.admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.25rem 1.75rem;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #e2e8f0;
+}
+
+.admin-grid {
+  margin-top: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 1.5rem;
+}
+
+.admin-panel {
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+/* ==========================================================================
+   7. MINIMALIST CENTERED SECURITY LOGIN PAGE
+   ========================================================================== */
+.auth-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f8fafc;
+}
+
+.auth-top-bar {
+  background-color: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  width: 100%;
+}
+
+.brand-indicator {
+  width: 8px;
+  height: 8px;
+  background-color: #f59e0b;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.auth-container {
+  flex-grow: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 12px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #ffffff;
+}
+

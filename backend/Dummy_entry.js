@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const xlsx = require('xlsx');
+const { authenticate, requireRole } = require('./middleware/auth');
 
 module.exports = (pool) => {
     const router = express.Router();
@@ -594,6 +595,50 @@ module.exports = (pool) => {
                 message: 'Error resetting PCB Serial Number',
                 error: error.message
             });
+        }
+    });
+
+    /**
+     * ===== POST /api/dummy/add =====
+     * Insert a new dummy record into manufacturing_data (admin only)
+     * Body: { dummyNo, partCode, clientLotNo, model, version }
+     */
+    router.post('/add', authenticate, requireRole('admin'), async (req, res) => {
+        const { dummyNo, partCode, clientLotNo, model, version } = req.body;
+        if (!dummyNo || !partCode) {
+            return res.status(400).json({ success: false, error: 'Dummy No and Part Code are required.' });
+        }
+        
+        try {
+            const pcbSrNo = `DUMMY-${dummyNo.trim()}`;
+            const lot = (clientLotNo || 'NA').trim();
+            
+            // Check if already exists in manufacturing_data by pcb_sr_no + client_lot_no
+            const checkQuery = `SELECT pcb_sr_no FROM manufacturing_data WHERE pcb_sr_no = $1 AND client_lot_no = $2`;
+            const checkRes = await pool.query(checkQuery, [pcbSrNo, lot]);
+            if (checkRes.rows.length > 0) {
+                return res.status(400).json({ success: false, error: `A record with PCB Serial '${pcbSrNo}' and Lot '${lot}' already exists.` });
+            }
+
+            const query = `
+                INSERT INTO manufacturing_data (dummy_no, part_code, pcb_sr_no, client_lot_no, model, version, created_at, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+                RETURNING *
+            `;
+            const params = [
+                dummyNo.trim(),
+                partCode.trim(),
+                pcbSrNo,
+                lot,
+                model ? model.trim() : null,
+                version ? version.trim() : null
+            ];
+            
+            const result = await pool.query(query, params);
+            res.status(201).json({ success: true, message: 'Dummy record added successfully.', data: result.rows[0] });
+        } catch (err) {
+            console.error('Error inserting dummy record:', err);
+            res.status(500).json({ success: false, error: 'Database error: ' + err.message });
         }
     });
 

@@ -9,7 +9,7 @@ import DebugTab from './components/tabs/DebugTab';
 import DummySrNoEntry from './components/tabs/DummySrNoEntry';
 import QcFailTab from './components/tabs/QcFailTab';
 
-const PCBFrontend = () => {
+const PCBFrontend = ({ auth }) => {
   const [activeTab, setActiveTab] = useState('tagentry');
   const [serialNumber, setSerialNumber] = useState('');
   const [clientLotNo, setClientLotNo] = useState('');
@@ -195,7 +195,7 @@ const PCBFrontend = () => {
                 <DebugTab pcbData={pcbData} serialNumber={serialNumber} clientLotNo={clientLotNo} isLoading={isLoading} serialNumberInputRef={serialNumberInputRef} />
               )}
               {activeTab === 'requisition' && (
-    <ComponentRequestTab serialNumber={serialNumber} clientLotNo={clientLotNo} />
+    <ComponentRequestTab serialNumber={serialNumber} clientLotNo={clientLotNo} pcbData={pcbData} auth={auth} />
   )}
               {activeTab === 'setting' && (
                 <ScrapTab pcbData={pcbData} serialNumber={serialNumber} clientLotNo={clientLotNo} isLoading={isLoading} serialNumberInputRef={serialNumberInputRef} />

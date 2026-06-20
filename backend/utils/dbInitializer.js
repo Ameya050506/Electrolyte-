@@ -245,6 +245,39 @@ async function createIndexes(pool) {
     }
 }
 
+async function createComponentRequestsTable(pool) {
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const query = `
+        CREATE TABLE IF NOT EXISTS component_requests (
+            id SERIAL PRIMARY KEY,
+            pcb_sr_no VARCHAR(100) NOT NULL,
+            client_lot_no VARCHAR(100) DEFAULT 'NA',
+            part_code VARCHAR(100),
+            component_name VARCHAR(255) NOT NULL,
+            quantity INT NOT NULL,
+            requested_by UUID REFERENCES users(id),
+            approved_rejected_by UUID REFERENCES users(id),
+            status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_comp_req_pcb ON component_requests(pcb_sr_no);
+        CREATE INDEX IF NOT EXISTS idx_comp_req_status ON component_requests(status);
+        `;
+        await client.query(query);
+        await client.query('COMMIT');
+        console.log("✅ Table 'component_requests' ready (with indexes)");
+    } catch (e) {
+        await client.query('ROLLBACK');
+        console.error(`❌ Error creating component_requests table: ${e.message}`);
+        throw e;
+    } finally {
+        client.release();
+    }
+}
+
 /**
  * Initialize database on startup
  * Creates table if it doesn't exist
@@ -255,6 +288,7 @@ async function initializeDatabaseOnce(pool) {
         // 1. Create users and default credentials first
         await createUsersTable(pool);
         await seedDefaultAdmin(pool);
+        await createComponentRequestsTable(pool);
 
         // 2. Check if manufacturing_data table exists before doing anything else
         const res = await client.query("SELECT to_regclass('public.manufacturing_data') AS exists");
@@ -288,5 +322,6 @@ module.exports = {
     createIndexes,
     createUsersTable,
     seedDefaultAdmin,
-    initializeDatabaseOnce
+    initializeDatabaseOnce,
+    createComponentRequestsTable
 };

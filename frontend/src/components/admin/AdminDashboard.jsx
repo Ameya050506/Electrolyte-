@@ -1,37 +1,41 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
-const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers, usersLoading, onLogout }) => {
+const AdminDashboard = ({ currentUser, token, users = [], onCreateUser, onRefreshUsers, usersLoading, onLogout }) => {
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'user' });
   const [feedback, setFeedback] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [requests, setRequests] = useState([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
 
-  // Simulated management pipeline array populated with your true Atomberg asset codes
-  const [requests, setRequests] = useState([
-    {
-      id: 1,
-      technician: 'Ayush Shrivastava',
-      pcb_sr_no: 'SN-DRV109-2026B',
-      client_lot_no: 'LOT-2026-NUV',
-      part_code: 'SA0021',
-      model: 'RENESA-32',
-      component_name: 'DRV10983 Motor Driver IC',
-      quantity: 2,
-      status: 'pending',
-      action_by: null
-    },
-    {
-      id: 2,
-      technician: 'Aditya Yadav',
-      pcb_sr_no: 'SN-STM8S-2026A',
-      client_lot_no: 'LOT-2026-STM',
-      part_code: 'SA0019',
-      model: 'EFFICIO-28',
-      component_name: 'STM8s Microcontroller Chip',
-      quantity: 1,
-      status: 'approved',
-      action_by: 'Admin Desk'
+  const [dummyForm, setDummyForm] = useState({ dummyNo: '', partCode: '', clientLotNo: 'NA', model: '', version: '' });
+  const [dummyFeedback, setDummyFeedback] = useState(null);
+  const [dummySubmitting, setDummySubmitting] = useState(false);
+
+  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+
+  const fetchRequests = async () => {
+    if (!token) return;
+    setRequestsLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/requests`, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRequests(data.requests || []);
+      }
+    } catch (err) {
+      console.error('Error fetching requests:', err);
+    } finally {
+      setRequestsLoading(false);
     }
-  ]);
+  };
+
+  useEffect(() => {
+    fetchRequests();
+  }, [token]);
 
   const handleFormChange = (e) => {
     const { name, value } = e.target;
@@ -58,14 +62,51 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
     }
   };
 
-  const handleAction = (requestId, targetStatus) => {
-    setRequests(prevRequests =>
-      prevRequests.map(req =>
-        req.id === requestId
-          ? { ...req, status: targetStatus, action_by: currentUser?.name || currentUser?.email || 'System Admin' }
-          : req
-      )
-    );
+  const handleDummySubmit = async (e) => {
+    e.preventDefault();
+    setDummyFeedback(null);
+    setDummySubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/dummy/add`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(dummyForm)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDummyFeedback({ type: 'success', text: data.message || 'Dummy record successfully generated.' });
+        setDummyForm({ dummyNo: '', partCode: '', clientLotNo: 'NA', model: '', version: '' });
+      } else {
+        setDummyFeedback({ type: 'danger', text: data.error || 'Failed to generate dummy record.' });
+      }
+    } catch (err) {
+      setDummyFeedback({ type: 'danger', text: 'Internal network exception handling request.' });
+    } finally {
+      setDummySubmitting(false);
+    }
+  };
+
+  const handleAction = async (requestId, targetStatus) => {
+    try {
+      const endpoint = targetStatus === 'approved' ? 'approve' : 'reject';
+      const res = await fetch(`${API_BASE}/api/requests/${requestId}/${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      if (res.ok) {
+        fetchRequests();
+      } else {
+        alert('Failed to update request status.');
+      }
+    } catch (err) {
+      console.error('Error updating request status:', err);
+      alert('Error updating request status.');
+    }
   };
 
   return (
@@ -92,7 +133,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
       <div className="row g-4">
         {/* SECTION 2: LEFT COLUMN - CREATE NEW STAFF USERS */}
         <div className="col-12 col-lg-4">
-          <div className="card shadow-sm border-slate-200 h-100 bg-white" style={{ borderRadius: '12px' }}>
+          <div className="card shadow-sm border-slate-200 bg-white mb-4" style={{ borderRadius: '12px' }}>
             <div className="card-header bg-white border-bottom-0 p-4 pb-1">
               <p className="eyebrow text-slate-500 mb-1">Identity & Access Access (IAM)</p>
               <h5 className="fw-bold text-slate-900 m-0">Provision New Employee Node</h5>
@@ -141,6 +182,72 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
               </form>
             </div>
           </div>
+
+          <div className="card shadow-sm border-slate-200 bg-white" style={{ borderRadius: '12px' }}>
+            <div className="card-header bg-white border-bottom-0 p-4 pb-1">
+              <p className="eyebrow text-slate-500 mb-1">Asset Control</p>
+              <h5 className="fw-bold text-slate-900 m-0">Generate Dummy PCB Record</h5>
+            </div>
+            <div className="card-body p-4 pt-3">
+              {dummyFeedback && (
+                <div className={`alert alert-${dummyFeedback.type} py-2 px-3 small rounded-3 mb-3`}>
+                  {dummyFeedback.text}
+                </div>
+              )}
+
+              <form onSubmit={handleDummySubmit} className="row g-3">
+                <div className="col-12">
+                  <label className="form-label mb-1">Dummy Number</label>
+                  <input
+                    type="text" className="form-control" placeholder="e.g. DUMMY10293"
+                    value={dummyForm.dummyNo}
+                    onChange={e => setDummyForm(prev => ({ ...prev, dummyNo: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="col-12">
+                  <label className="form-label mb-1">Part Code</label>
+                  <input
+                    type="text" className="form-control" placeholder="e.g. SA0019"
+                    value={dummyForm.partCode}
+                    onChange={e => setDummyForm(prev => ({ ...prev, partCode: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="col-12">
+                  <label className="form-label mb-1">Client Lot Number</label>
+                  <input
+                    type="text" className="form-control" placeholder="e.g. LOT-2026-STM"
+                    value={dummyForm.clientLotNo}
+                    onChange={e => setDummyForm(prev => ({ ...prev, clientLotNo: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="col-6">
+                  <label className="form-label mb-1">Model (Opt)</label>
+                  <input
+                    type="text" className="form-control" placeholder="e.g. EFFICIO-28"
+                    value={dummyForm.model}
+                    onChange={e => setDummyForm(prev => ({ ...prev, model: e.target.value }))}
+                  />
+                </div>
+                <div className="col-6">
+                  <label className="form-label mb-1">Version (Opt)</label>
+                  <input
+                    type="text" className="form-control" placeholder="e.g. v1.0"
+                    value={dummyForm.version}
+                    onChange={e => setDummyForm(prev => ({ ...prev, version: e.target.value }))}
+                  />
+                </div>
+                <div className="col-12 d-grid mt-4">
+                  <button className="btn btn-primary bg-slate-900 border-0 fw-bold py-2.5" type="submit" disabled={dummySubmitting}>
+                    {dummySubmitting ? 'Creating Record...' : 'Generate Dummy Record'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+
         </div>
 
         {/* SECTION 3: RIGHT COLUMN - STAFF SECURITY ACTIVE DIRECTORY DIRECTORY */}
@@ -216,7 +323,13 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                     </tr>
                   </thead>
                   <tbody>
-                    {requests.length === 0 ? (
+                    {requestsLoading ? (
+                      <tr>
+                        <td colSpan="8" className="text-center py-4 text-muted font-monospace">
+                          Syncing component request logs...
+                        </td>
+                      </tr>
+                    ) : requests.length === 0 ? (
                       <tr>
                         <td colSpan="8" className="text-center py-4 text-muted font-monospace">
                           No hardware request items submitted in the queue pool.
@@ -225,10 +338,10 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                     ) : (
                       requests.map((req) => (
                         <tr key={req.id}>
-                          <td className="fw-bold text-slate-900 ps-3">{req.technician}</td>
+                          <td className="fw-bold text-slate-900 ps-3">{req.technician || '—'}</td>
                           <td><code className="text-dark fw-bold">{req.pcb_sr_no}</code></td>
-                          <td><span className="text-muted small">{req.model}</span></td>
-                          <td><code className="bg-light px-1 border rounded">{req.part_code}</code></td>
+                          <td><span className="text-muted small">{req.model || '—'}</span></td>
+                          <td><code className="bg-light px-1 border rounded">{req.part_code || '—'}</code></td>
                           <td className="fw-semibold text-slate-800">{req.component_name}</td>
                           <td><span className="badge bg-slate-200 text-dark font-monospace">{req.quantity}</span></td>
                           <td>
@@ -251,7 +364,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                                 </button>
                               </div>
                             ) : (
-                              <small className="text-muted font-monospace" style={{ fontSize: '0.8rem' }}>Verified by {req.action_by}</small>
+                              <small className="text-muted font-monospace" style={{ fontSize: '0.8rem' }}>Verified by {req.action_by || 'Admin Desk'}</small>
                             )}
                           </td>
                         </tr>

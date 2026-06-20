@@ -208,6 +208,7 @@ function App() {
     return (
       <AdminDashboard
         currentUser={auth.user}
+        token={auth.token}
         users={sortedUsers}
         onCreateUser={handleCreateUser}
         onRefreshUsers={fetchUsers}
@@ -241,6 +242,7 @@ function App() {
     return (
       <AdminDashboard
         currentUser={auth.user}
+        token={auth.token}
         users={sortedUsers}
         onCreateUser={handleCreateUser}
         onRefreshUsers={fetchUsers}
@@ -286,7 +288,7 @@ function App() {
 
       {/* WORKSPACE MAIN CANVAS BODY */}
       <main className="app-content card shadow-sm border-slate-200 p-4">
-        <PCBFrontend />
+        <PCBFrontend auth={auth} />
       </main>
     </div>
   );

@@ -1,62 +1,82 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
-const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
+const ComponentRequestTab = ({ serialNumber, clientLotNo, pcbData, auth }) => {
   const [componentName, setComponentName] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [msg, setMsg] = useState('');
-  
-  const [requests, setRequests] = useState([
-    { 
-      id: 1, 
-      pcb_sr_no: 'SN-STM8S-2026A', 
-      model: 'EFFICIO-28', 
-      part_code: 'SA0019', 
-      component_name: 'STM8s Microcontroller Chip', 
-      quantity: 1, 
-      status: 'approved' 
-    },
-    { 
-      id: 2, 
-      pcb_sr_no: 'SN-DRV109-2026B', 
-      model: 'RENESA-32', 
-      part_code: 'SA0021', 
-      component_name: 'DRV10983 Motor Driver IC', 
-      quantity: 2, 
-      status: 'pending' 
-    },
-    { 
-      id: 3, 
-      pcb_sr_no: 'SN-CAPAC-2026C', 
-      model: 'STUDIO-NEW', 
-      part_code: 'SA0019', 
-      component_name: 'Electrolytic Capacitor 10uF (450V)', 
-      quantity: 5, 
-      status: 'rejected' 
-    }
-  ]);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  const handleRequestSubmit = (e) => {
+  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+
+  const fetchRequests = async () => {
+    if (!auth?.token) return;
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/requests`, {
+        headers: {
+          'Authorization': `Bearer ${auth.token}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setRequests(data.requests || []);
+      } else {
+        console.error('Failed to fetch component requests');
+      }
+    } catch (error) {
+      console.error('Error fetching component requests:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchRequests();
+  }, [auth]);
+
+  const handleRequestSubmit = async (e) => {
     e.preventDefault();
     if (!serialNumber || !clientLotNo) {
       alert('Operational Error: A valid active PCB tracking record must be loaded via the serial scanner before filing parts requests.');
       return;
     }
 
-    const newRequest = {
-      id: Date.now(),
-      pcb_sr_no: serialNumber,
-      model: 'DYNAMIC_DETECTION',
-      part_code: 'ALPHA_NODE',
-      component_name: componentName,
-      quantity: parseInt(quantity, 10),
-      status: 'pending'
-    };
+    try {
+      const payload = {
+        pcb_sr_no: serialNumber,
+        client_lot_no: clientLotNo,
+        part_code: pcbData?.['Part Code'] || '',
+        component_name: componentName,
+        quantity: parseInt(quantity, 10)
+      };
 
-    setRequests([newRequest, ...requests]);
-    setMsg('✅ Component request successfully pushed to the Manager authorization queue.');
-    setComponentName('');
-    setQuantity(1);
-    setTimeout(() => setMsg(''), 4000);
+      const response = await fetch(`${API_BASE}/api/requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${auth.token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (response.ok) {
+        setMsg('✅ Component request successfully pushed to the Manager authorization queue.');
+        setComponentName('');
+        setQuantity(1);
+        fetchRequests();
+        setTimeout(() => setMsg(''), 4000);
+      } else {
+        const data = await response.json();
+        setErrorMsg(data.error || 'Failed to submit component request');
+        setTimeout(() => setErrorMsg(''), 4000);
+      }
+    } catch (error) {
+      console.error('Error submitting request:', error);
+      setErrorMsg('Network error occurred. Please try again.');
+      setTimeout(() => setErrorMsg(''), 4000);
+    }
   };
 
   return (
@@ -77,6 +97,7 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
           <form className="card border-slate-200 shadow-none p-4 bg-light-subtle" onSubmit={handleRequestSubmit}>
             <h6 className="fw-bold text-slate-800 mb-3" style={{ fontSize: '0.95rem' }}>New Requisition Item</h6>
             {msg && <div className="alert alert-success py-2 px-3 small rounded-3 mb-3">{msg}</div>}
+            {errorMsg && <div className="alert alert-danger py-2 px-3 small rounded-3 mb-3">{errorMsg}</div>}
             
             <div className="row align-items-end g-3">
               <div className="col-12 col-md-6">
@@ -132,24 +153,34 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {requests.map((r) => (
-                    <tr key={r.id}>
-                      <td className="ps-2"><code className="text-dark fw-bold">{r.pcb_sr_no}</code></td>
-                      <td><span className="text-muted">{r.model}</span></td>
-                      <td><code className="bg-light px-1 border rounded">{r.part_code}</code></td>
-                      <td className="fw-medium text-slate-800">{r.component_name}</td>
-                      <td><span className="badge bg-light text-dark border font-monospace">{r.quantity}</span></td>
-                      <td className="text-center pe-2">
-                        <span className={`badge text-uppercase rounded-1 px-2.5 py-1.5 ${
-                          r.status === 'approved' ? 'bg-success-subtle text-success' : 
-                          r.status === 'rejected' ? 'bg-danger-subtle text-danger' : 
-                          'bg-warning-subtle text-warning-emphasis'
-                        }`} style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
-                          {r.status}
-                        </span>
-                      </td>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="6" className="text-center py-3 text-muted">Loading requests...</td>
                     </tr>
-                  ))}
+                  ) : requests.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="text-center py-3 text-muted">No request history found.</td>
+                    </tr>
+                  ) : (
+                    requests.map((r) => (
+                      <tr key={r.id}>
+                        <td className="ps-2"><code className="text-dark fw-bold">{r.pcb_sr_no}</code></td>
+                        <td><span className="text-muted">{r.model || '—'}</span></td>
+                        <td><code className="bg-light px-1 border rounded">{r.part_code || '—'}</code></td>
+                        <td className="fw-medium text-slate-800">{r.component_name}</td>
+                        <td><span className="badge bg-light text-dark border font-monospace">{r.quantity}</span></td>
+                        <td className="text-center pe-2">
+                          <span className={`badge text-uppercase rounded-1 px-2.5 py-1.5 ${
+                            r.status === 'approved' ? 'bg-success-subtle text-success' : 
+                            r.status === 'rejected' ? 'bg-danger-subtle text-danger' : 
+                            'bg-warning-subtle text-warning-emphasis'
+                          }`} style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
+                            {r.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

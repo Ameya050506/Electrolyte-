@@ -1,5 +1,7 @@
 import React, { useState, useRef } from 'react';
 import ComponentRequestTab from './components/tabs/ComponentRequestTab';
+import ElectricianInventoryTab from './components/tabs/ElectricianInventoryTab';
+import ElectricianAllocationsTab from './components/tabs/ElectricianAllocationsTab';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import FileUploadSection from './components/tabs/FileUploadSection';
 import FinalTestTab from './components/tabs/FinalTestTab';
@@ -71,7 +73,7 @@ const PCBFrontend = () => {
     if (serialNumber.length >= 10 && value.trim()) fetchData(serialNumber, value.trim());
   };
 
-  const requiresTrackingBar = activeTab !== 'dummysrno' && activeTab !== 'test' && activeTab !== 'fileupload';
+  const requiresTrackingBar = activeTab !== 'dummysrno' && activeTab !== 'test' && activeTab !== 'fileupload' && activeTab !== 'elect_inventory' && activeTab !== 'elect_allocations';
 
   return (
     <div className="container-fluid px-0 py-1">
@@ -163,7 +165,9 @@ const PCBFrontend = () => {
     { id: 'dummysrno', label: 'Dummy Assignment' },
     { id: 'tagentry', label: 'First Testing' },
     { id: 'consumption', label: 'Debug Management' },
-    { id: 'requisition', label: 'Request Parts' }, // 👈 ADD THIS LINE HERE
+    { id: 'requisition', label: 'Request Parts' },
+    { id: 'elect_inventory', label: 'Parts Stock' },
+    { id: 'elect_allocations', label: 'Allocations & Usage' },
     { id: 'setting', label: 'Scrap Ledger' },
     { id: 'test', label: 'Final Run Processing' },
     { id: 'qcfail', label: 'QC Fail Ledger' },
@@ -195,8 +199,14 @@ const PCBFrontend = () => {
                 <DebugTab pcbData={pcbData} serialNumber={serialNumber} clientLotNo={clientLotNo} isLoading={isLoading} serialNumberInputRef={serialNumberInputRef} />
               )}
               {activeTab === 'requisition' && (
-    <ComponentRequestTab serialNumber={serialNumber} clientLotNo={clientLotNo} />
-  )}
+                <ComponentRequestTab serialNumber={serialNumber} clientLotNo={clientLotNo} />
+              )}
+              {activeTab === 'elect_inventory' && (
+                <ElectricianInventoryTab />
+              )}
+              {activeTab === 'elect_allocations' && (
+                <ElectricianAllocationsTab />
+              )}
               {activeTab === 'setting' && (
                 <ScrapTab pcbData={pcbData} serialNumber={serialNumber} clientLotNo={clientLotNo} isLoading={isLoading} serialNumberInputRef={serialNumberInputRef} />
               )}

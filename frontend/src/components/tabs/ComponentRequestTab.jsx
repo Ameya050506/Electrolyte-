@@ -1,62 +1,108 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
-  const [componentName, setComponentName] = useState('');
+  const [inventory, setInventory] = useState([]);
+  const [selectedInventoryId, setSelectedInventoryId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [msg, setMsg] = useState('');
-  
-  const [requests, setRequests] = useState([
-    { 
-      id: 1, 
-      pcb_sr_no: 'SN-STM8S-2026A', 
-      model: 'EFFICIO-28', 
-      part_code: 'SA0019', 
-      component_name: 'STM8s Microcontroller Chip', 
-      quantity: 1, 
-      status: 'approved' 
-    },
-    { 
-      id: 2, 
-      pcb_sr_no: 'SN-DRV109-2026B', 
-      model: 'RENESA-32', 
-      part_code: 'SA0021', 
-      component_name: 'DRV10983 Motor Driver IC', 
-      quantity: 2, 
-      status: 'pending' 
-    },
-    { 
-      id: 3, 
-      pcb_sr_no: 'SN-CAPAC-2026C', 
-      model: 'STUDIO-NEW', 
-      part_code: 'SA0019', 
-      component_name: 'Electrolytic Capacitor 10uF (450V)', 
-      quantity: 5, 
-      status: 'rejected' 
-    }
-  ]);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  const handleRequestSubmit = (e) => {
+  const auth = JSON.parse(localStorage.getItem('ae_auth') || '{}');
+  const token = auth.token;
+  const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000';
+
+  // Fetch inventory for selection
+  const fetchInventory = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/inventory`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setInventory(data.inventory || []);
+        if (data.inventory && data.inventory.length > 0) {
+          setSelectedInventoryId(data.inventory[0].id);
+        }
+      }
+    } catch (err) {
+      console.error('Error fetching inventory:', err);
+    }
+  };
+
+  // Fetch request history
+  const fetchRequests = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/requests`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRequests(data.requests || []);
+      }
+    } catch (err) {
+      console.error('Error fetching requests:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      fetchInventory();
+      fetchRequests();
+    }
+  }, [token]);
+
+  const handleRequestSubmit = async (e) => {
     e.preventDefault();
-    if (!serialNumber || !clientLotNo) {
-      alert('Operational Error: A valid active PCB tracking record must be loaded via the serial scanner before filing parts requests.');
+    setMsg('');
+    setErrorMsg('');
+
+    if (!selectedInventoryId || !quantity || quantity <= 0) {
+      setErrorMsg('Please select a component and enter a valid quantity.');
       return;
     }
 
-    const newRequest = {
-      id: Date.now(),
-      pcb_sr_no: serialNumber,
-      model: 'DYNAMIC_DETECTION',
-      part_code: 'ALPHA_NODE',
-      component_name: componentName,
-      quantity: parseInt(quantity, 10),
-      status: 'pending'
-    };
+    // Optional constraint checking:
+    const selectedItem = inventory.find(i => i.id == selectedInventoryId);
+    if (selectedItem && quantity > selectedItem.quantity) {
+      setErrorMsg(`Cannot request more than available stock (${selectedItem.quantity} ${selectedItem.unit}).`);
+      return;
+    }
 
-    setRequests([newRequest, ...requests]);
-    setMsg('✅ Component request successfully pushed to the Manager authorization queue.');
-    setComponentName('');
-    setQuantity(1);
-    setTimeout(() => setMsg(''), 4000);
+    try {
+      const res = await fetch(`${API_BASE}/api/requests`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              inventory_id: parseInt(selectedInventoryId, 10),
+              requested_quantity: parseInt(quantity, 10)
+            }
+          ]
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setMsg('✅ Component request successfully submitted to the central queue.');
+        setQuantity(1);
+        fetchRequests();
+        setTimeout(() => setMsg(''), 4000);
+      } else {
+        setErrorMsg(data.error || 'Failed to submit request.');
+      }
+    } catch (err) {
+      console.error('Submit request error:', err);
+      setErrorMsg('Error contacting server.');
+    }
   };
 
   return (
@@ -64,40 +110,49 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
       {/* HEADER ROW */}
       <div className="row mb-3">
         <div className="col-12 border-bottom pb-2">
-          <p className="eyebrow text-slate-500 mb-0" style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+          <p className="eyebrow text-warning mb-0" style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
             Part Inventory Requisition
           </p>
-          <h5 className="fw-bold text-slate-900 m-0">File Hardware Component Request</h5>
+          <h5 className="fw-bold text-white m-0">File Hardware Component Request</h5>
         </div>
       </div>
 
-      {/* TOP ROW: RE-ENGINEERED TO BE THE EXACT SAME SIZE AS THE LOWER BOX */}
+      {/* TOP ROW: SUBMIT REQUEST FORM */}
       <div className="row mb-4">
         <div className="col-12">
-          <form className="card border-slate-200 shadow-none p-4 bg-light-subtle" onSubmit={handleRequestSubmit}>
-            <h6 className="fw-bold text-slate-800 mb-3" style={{ fontSize: '0.95rem' }}>New Requisition Item</h6>
+          <form className="card border-slate-700 shadow-none p-4 bg-slate-900 text-white" onSubmit={handleRequestSubmit}>
+            <h6 className="fw-bold text-white mb-3" style={{ fontSize: '0.95rem' }}>New Requisition Item</h6>
+            
             {msg && <div className="alert alert-success py-2 px-3 small rounded-3 mb-3">{msg}</div>}
+            {errorMsg && <div className="alert alert-danger py-2 px-3 small rounded-3 mb-3">⚠️ {errorMsg}</div>}
             
             <div className="row align-items-end g-3">
               <div className="col-12 col-md-6">
-                <label className="form-label mb-1.5" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Target Component / Part Name</label>
-                <input 
-                  type="text" 
-                  className="form-control" 
-                  placeholder="e.g. STM8s Chip, Capacitor 10uF, MOSFET"
-                  value={componentName} 
-                  onChange={e => setComponentName(e.target.value)} 
-                  required 
-                />
+                <label className="form-label mb-1.5 text-white-50" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Target Component / Part Name</label>
+                <select 
+                  className="form-select bg-dark text-white border-secondary"
+                  value={selectedInventoryId} 
+                  onChange={e => setSelectedInventoryId(e.target.value)} 
+                  required
+                >
+                  {inventory.length === 0 ? (
+                    <option value="">No parts available in stock</option>
+                  ) : (
+                    inventory.map(item => (
+                      <option key={item.id} value={item.id}>
+                        {item.part_name} ({item.part_code}) — Stock: {item.quantity} {item.unit}
+                      </option>
+                    ))
+                  )}
+                </select>
               </div>
 
               <div className="col-12 col-md-3">
-                <label className="form-label mb-1.5" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Required Quantity</label>
+                <label className="form-label mb-1.5 text-white-50" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Required Quantity</label>
                 <input 
                   type="number" 
-                  className="form-control" 
+                  className="form-control bg-dark text-white border-secondary" 
                   min="1" 
-                  max="50"
                   value={quantity} 
                   onChange={e => setQuantity(e.target.value)} 
                   required 
@@ -105,7 +160,7 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
               </div>
 
               <div className="col-12 col-md-3">
-                <button className="btn btn-dark bg-slate-900 border-0 w-100 py-2 fw-bold" type="submit">
+                <button className="btn btn-warning w-100 py-2 fw-bold text-dark" type="submit" disabled={inventory.length === 0}>
                   Submit Request
                 </button>
               </div>
@@ -114,42 +169,65 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
         </div>
       </div>
 
-      {/* BOTTOM ROW: LOG LEDGER PANEL */}
+      {/* BOTTOM ROW: REQUEST HISTORY LOG */}
       <div className="row">
         <div className="col-12">
-          <div className="border border-slate-200 rounded-3 p-4 bg-white">
-            <h6 className="fw-bold text-slate-800 mb-3" style={{ fontSize: '0.95rem' }}>My Request History Log</h6>
+          <div className="border border-secondary rounded-3 p-4 bg-slate-900 text-white">
+            <h6 className="fw-bold text-white mb-3" style={{ fontSize: '0.95rem' }}>My Request History Log</h6>
             <div className="table-responsive">
-              <table className="table table-striped align-middle mb-0" style={{ fontSize: '0.85rem', width: '100%' }}>
-                <thead className="table-light">
+              <table className="table table-dark table-striped align-middle mb-0" style={{ fontSize: '0.85rem', width: '100%' }}>
+                <thead>
                   <tr>
-                    <th className="ps-2">PCB Serial Target</th>
-                    <th>Model Variant</th>
-                    <th>Part Code</th>
+                    <th className="ps-2">Request Date</th>
                     <th>Part Required</th>
-                    <th>Quantity</th>
-                    <th className="text-center pe-2">Status State</th>
+                    <th>Part Code</th>
+                    <th>Requested Quantity</th>
+                    <th>Allocated Quantity</th>
+                    <th>Actual Used</th>
+                    <th className="text-center pe-2">Status</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {requests.map((r) => (
-                    <tr key={r.id}>
-                      <td className="ps-2"><code className="text-dark fw-bold">{r.pcb_sr_no}</code></td>
-                      <td><span className="text-muted">{r.model}</span></td>
-                      <td><code className="bg-light px-1 border rounded">{r.part_code}</code></td>
-                      <td className="fw-medium text-slate-800">{r.component_name}</td>
-                      <td><span className="badge bg-light text-dark border font-monospace">{r.quantity}</span></td>
-                      <td className="text-center pe-2">
-                        <span className={`badge text-uppercase rounded-1 px-2.5 py-1.5 ${
-                          r.status === 'approved' ? 'bg-success-subtle text-success' : 
-                          r.status === 'rejected' ? 'bg-danger-subtle text-danger' : 
-                          'bg-warning-subtle text-warning-emphasis'
-                        }`} style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
-                          {r.status}
-                        </span>
-                      </td>
+                  {loading ? (
+                    <tr>
+                      <td colSpan="7" className="text-center py-3 text-muted">Syncing request history...</td>
                     </tr>
-                  ))}
+                  ) : requests.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="text-center py-3 text-muted">No requests submitted yet.</td>
+                    </tr>
+                  ) : (
+                    requests.map((r) => (
+                      <React.Fragment key={r.id}>
+                        {r.items && r.items.map((item, idx) => (
+                          <tr key={`${r.id}-${idx}`}>
+                            {idx === 0 && (
+                              <td className="ps-2 font-monospace" rowSpan={r.items.length}>
+                                {new Date(r.request_date).toLocaleDateString()}
+                              </td>
+                            )}
+                            <td className="fw-medium text-white">{item.part_name || 'N/A'}</td>
+                            <td><code className="text-warning bg-dark px-1.5 py-0.5 border border-secondary rounded">{item.part_code || 'N/A'}</code></td>
+                            <td><span className="badge bg-secondary font-monospace">{item.requested_quantity}</span></td>
+                            <td><span className="badge bg-info text-dark font-monospace">{item.allocated_quantity}</span></td>
+                            <td><span className="badge bg-success font-monospace">{item.used_quantity || 0}</span></td>
+                            {idx === 0 && (
+                              <td className="text-center pe-2" rowSpan={r.items.length}>
+                                <span className={`badge text-uppercase rounded-1 px-2.5 py-1.5 ${
+                                  r.status === 'Approved' ? 'bg-info text-dark' : 
+                                  r.status === 'Rejected' ? 'bg-danger text-white' : 
+                                  r.status === 'Completed' ? 'bg-success text-white' :
+                                  'bg-warning text-dark'
+                                }`} style={{ fontSize: '0.7rem', letterSpacing: '0.03em' }}>
+                                  {r.status}
+                                </span>
+                              </td>
+                            )}
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

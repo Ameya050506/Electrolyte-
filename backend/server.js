@@ -22,6 +22,9 @@ const finalRouter = require('./routes/FinalRoute');
 const qcFailRouter = require('./routes/QcFailRoute');
 const dataRoutes = require('./routes/DataRoutes');
 const authRoutes = require('./routes/AuthRoutes');
+const inventoryRoutes = require('./routes/InventoryRoute');
+const requestRoutes = require('./routes/RequestRoute');
+const dashboardRoutes = require('./routes/DashboardRoute');
 
 // Database Initialization
 const { initializeDatabaseOnce } = require('./utils/dbInitializer');
@@ -57,6 +60,15 @@ app.use('/api/data', dataRouterInstance);
 
 const authRouterInstance = authRoutes(pool);
 app.use('/api/auth', authRouterInstance);
+
+const inventoryRouterInstance = inventoryRoutes(pool);
+app.use('/api/inventory', inventoryRouterInstance);
+
+const requestRouterInstance = requestRoutes(pool);
+app.use('/api/requests', requestRouterInstance);
+
+const dashboardRouterInstance = dashboardRoutes(pool);
+app.use('/api/dashboard', dashboardRouterInstance);
 
 // ==================== ERROR HANDLING ====================
 app.use(notFoundHandler);

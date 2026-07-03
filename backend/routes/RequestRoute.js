@@ -110,15 +110,45 @@ module.exports = (pool) => {
                 return res.status(400).json({ success: false, error: 'Request has already been processed.' });
             }
 
-            // Insert allocations
+            // Insert allocations and decrement inventory stock
             for (const alloc of allocations) {
                 if (alloc.allocated_quantity === undefined || alloc.allocated_quantity < 0) {
                     throw new Error('Invalid allocation quantity.');
                 }
+
+                // Get inventory item info
+                const itemRes = await client.query(
+                    `SELECT inventory_id FROM request_items WHERE id = $1`,
+                    [alloc.request_item_id]
+                );
+                if (itemRes.rowCount === 0) {
+                    throw new Error('Request item not found.');
+                }
+                const inventoryId = itemRes.rows[0].inventory_id;
+
+                // Check stock and lock
+                const stockRes = await client.query(
+                    `SELECT quantity, part_name FROM inventory WHERE id = $1 FOR UPDATE`,
+                    [inventoryId]
+                );
+                if (stockRes.rowCount === 0) {
+                    throw new Error('Inventory item not found.');
+                }
+                const currentStock = stockRes.rows[0].quantity;
+                if (currentStock < alloc.allocated_quantity) {
+                    throw new Error(`Insufficient stock for ${stockRes.rows[0].part_name}. Current stock: ${currentStock}, attempting to allocate ${alloc.allocated_quantity}.`);
+                }
+
                 await client.query(
                     `INSERT INTO allocations (request_item_id, allocated_quantity, allocated_by)
                      VALUES ($1, $2, $3)`,
                     [alloc.request_item_id, parseInt(alloc.allocated_quantity, 10), req.user.id]
+                );
+
+                // Decrement inventory stock on allocation
+                await client.query(
+                    `UPDATE inventory SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`,
+                    [parseInt(alloc.allocated_quantity, 10), inventoryId]
                 );
             }
 
@@ -167,13 +197,16 @@ module.exports = (pool) => {
         try {
             await client.query('BEGIN');
 
-            // 1. Fetch and Lock Allocation to check quantity and identify component
+            // 1. Fetch and Lock Allocation to check quantity and identify component, along with existing usage if any
             const allocRes = await client.query(
-                `SELECT al.*, ri.inventory_id, ri.request_id, r.electrician_id, inv.quantity as current_stock, inv.part_name
+                `SELECT al.*, ri.inventory_id, ri.request_id, r.electrician_id, 
+                        inv.quantity as current_stock, inv.part_name,
+                        us.used_quantity as prev_used_quantity
                  FROM allocations al
                  JOIN request_items ri ON al.request_item_id = ri.id
                  JOIN requests r ON ri.request_id = r.id
                  JOIN inventory inv ON ri.inventory_id = inv.id
+                 LEFT JOIN usage us ON al.id = us.allocation_id
                  WHERE al.id = $1 FOR UPDATE`,
                 [allocation_id]
             );
@@ -194,11 +227,6 @@ module.exports = (pool) => {
                 return res.status(400).json({ success: false, error: `Used quantity (${used_quantity}) cannot exceed allocated quantity (${allocation.allocated_quantity}).` });
             }
 
-            // Rule: inventory should never become negative
-            if (allocation.current_stock < used_quantity) {
-                return res.status(400).json({ success: false, error: `Insufficient stock for ${allocation.part_name}. Current stock: ${allocation.current_stock}.` });
-            }
-
             // 2. Insert or update usage
             await client.query(
                 `INSERT INTO usage (allocation_id, used_quantity)
@@ -208,11 +236,22 @@ module.exports = (pool) => {
                 [allocation_id, parseInt(used_quantity, 10)]
             );
 
-            // 3. Decrement Inventory stock by actual used quantity
-            await client.query(
-                'UPDATE inventory SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2',
-                [parseInt(used_quantity, 10), allocation.inventory_id]
-            );
+            // 3. Adjust Inventory stock based on unused/returned items
+            let stockAdjustment = 0;
+            if (allocation.prev_used_quantity === null || allocation.prev_used_quantity === undefined) {
+                // First time reporting usage: return the unused portion (allocated - used) back to inventory
+                stockAdjustment = allocation.allocated_quantity - parseInt(used_quantity, 10);
+            } else {
+                // Updating existing usage: adjustment is the difference in used quantities
+                stockAdjustment = parseInt(allocation.prev_used_quantity, 10) - parseInt(used_quantity, 10);
+            }
+
+            if (stockAdjustment !== 0) {
+                await client.query(
+                    'UPDATE inventory SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2',
+                    [stockAdjustment, allocation.inventory_id]
+                );
+            }
 
             // 4. Update request status to 'Completed' if all its allocations have usage recorded
             const countRes = await client.query(

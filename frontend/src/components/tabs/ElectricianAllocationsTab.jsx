@@ -126,7 +126,7 @@ const ElectricianAllocationsTab = () => {
       <div className="row">
         <div className="col-12">
           <div className="border border-secondary rounded-3 p-4 bg-slate-900 text-white">
-            <div className="table-responsive">
+            <div className="table-responsive bg-slate-900">
               <table className="table table-dark table-striped align-middle mb-0" style={{ fontSize: '0.85rem' }}>
                 <thead>
                   <tr>

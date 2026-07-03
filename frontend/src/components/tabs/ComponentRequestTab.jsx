@@ -174,7 +174,7 @@ const ComponentRequestTab = ({ serialNumber, clientLotNo }) => {
         <div className="col-12">
           <div className="border border-secondary rounded-3 p-4 bg-slate-900 text-white">
             <h6 className="fw-bold text-white mb-3" style={{ fontSize: '0.95rem' }}>My Request History Log</h6>
-            <div className="table-responsive">
+            <div className="table-responsive bg-slate-900">
               <table className="table table-dark table-striped align-middle mb-0" style={{ fontSize: '0.85rem', width: '100%' }}>
                 <thead>
                   <tr>

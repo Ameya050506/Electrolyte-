@@ -20,6 +20,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
   const [reqLoading, setReqLoading] = useState(false);
   const [allocationQuantities, setAllocationQuantities] = useState({}); // { [request_item_id]: qty }
   const [reqFeedback, setReqFeedback] = useState(null);
+  const [selectedRequest, setSelectedRequest] = useState(null);
 
   // Stats state
   const [stats, setStats] = useState({ total_inventory_items: 0, pending_requests: 0, approved_requests: 0, low_stock_items: 0 });
@@ -561,20 +562,21 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                       <tr>
                         <th className="ps-3">Technician / Electrician</th>
                         <th>Request Date</th>
+                        <th>PCB Part Code</th>
                         <th>Component Details</th>
                         <th>Required Qty</th>
                         <th>Status</th>
-                        <th className="pe-3 text-end" style={{ width: '400px' }}>Allocation and Admin Action</th>
+                        <th className="pe-3 text-end" style={{ width: '300px' }}>Allocation and Admin Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {reqLoading ? (
                         <tr>
-                          <td colSpan="6" className="text-center py-4 text-muted">Loading active pipeline items...</td>
+                          <td colSpan="7" className="text-center py-4 text-muted">Loading active pipeline items...</td>
                         </tr>
                       ) : requests.length === 0 ? (
                         <tr>
-                          <td colSpan="6" className="text-center py-4 text-muted">No component requisition requests found in the system.</td>
+                          <td colSpan="7" className="text-center py-4 text-muted">No component requisition requests found in the system.</td>
                         </tr>
                       ) : (
                         requests.map((req) => (
@@ -590,6 +592,11 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                                 {idx === 0 && (
                                   <td className="font-monospace text-white-50" rowSpan={req.items.length}>
                                     {new Date(req.request_date).toLocaleString()}
+                                  </td>
+                                )}
+                                {idx === 0 && (
+                                  <td className="font-monospace" rowSpan={req.items.length}>
+                                    <span className="badge bg-secondary">{req.pcb_part_code || 'N/A'}</span>
                                   </td>
                                 )}
                                 <td>
@@ -611,36 +618,30 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                                     </span>
                                   </td>
                                 )}
-                                <td className="pe-3 text-end">
-                                  {req.status === 'Pending' ? (
-                                    <div className="d-flex align-items-center justify-content-end gap-2">
-                                      <span className="small text-white-50">Allocate Stock:</span>
-                                      <input
-                                        type="number"
-                                        className="form-control form-control-sm bg-dark text-white border-secondary text-center"
-                                        style={{ width: '80px' }}
-                                        min="0"
-                                        placeholder="Qty"
-                                        value={allocationQuantities[item.request_item_id] !== undefined ? allocationQuantities[item.request_item_id] : ''}
-                                        onChange={(e) => handleAllocQtyChange(item.request_item_id, e.target.value)}
-                                      />
-                                      {idx === req.items.length - 1 && (
-                                        <div className="d-inline-flex gap-1.5">
-                                          <button className="btn btn-sm btn-success fw-bold px-3" onClick={() => handleApprove(req.id, req.items)}>
-                                            Approve & Allocate
-                                          </button>
-                                          <button className="btn btn-sm btn-danger fw-bold px-3" onClick={() => handleReject(req.id)}>
-                                            Reject
-                                          </button>
-                                        </div>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <div className="small font-monospace text-white-50">
-                                      Allocated: <span className="text-warning fw-bold">{item.allocated_quantity}</span> | Used: <span className="text-success fw-bold">{item.used_quantity || 0}</span>
-                                    </div>
-                                  )}
-                                </td>
+                                {idx === 0 && (
+                                  <td className="pe-3 text-end" rowSpan={req.items.length}>
+                                    {req.status === 'Pending' ? (
+                                      <button className="btn btn-sm btn-warning fw-bold px-3 py-1.5" onClick={() => {
+                                        setSelectedRequest(req);
+                                        const initialInputs = {};
+                                        req.items.forEach(it => {
+                                          initialInputs[it.request_item_id] = it.requested_quantity;
+                                        });
+                                        setAllocationQuantities(prev => ({ ...prev, ...initialInputs }));
+                                      }}>
+                                        Process Request
+                                      </button>
+                                    ) : (
+                                      <div className="d-flex flex-column align-items-end gap-1">
+                                        {req.items.map((it, itemIdx) => (
+                                          <div key={itemIdx} className="small font-monospace text-white-50">
+                                            {it.part_code}: Allocated <span className="text-warning fw-bold">{it.allocated_quantity}</span> | Used <span className="text-success fw-bold">{it.used_quantity || 0}</span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </td>
+                                )}
                               </tr>
                             ))}
                           </React.Fragment>
@@ -765,6 +766,83 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
           </div>
         )}
       </div>
+
+      {/* RENDER REQUEST ALLOCATION MODAL */}
+      {selectedRequest && (
+        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 1050 }} tabIndex="-1">
+          <div className="modal-dialog modal-dialog-centered text-white" style={{ maxWidth: '600px' }}>
+            <div className="modal-content bg-slate-900 border-secondary">
+              <div className="modal-header border-secondary px-4 py-3">
+                <div>
+                  <small className="text-warning eyebrow">Authorization Desk</small>
+                  <h5 className="modal-title fw-bold">Process Requisition Request</h5>
+                </div>
+                <button type="button" className="btn-close btn-close-white" onClick={() => setSelectedRequest(null)} aria-label="Close"></button>
+              </div>
+              <div className="modal-body px-4 py-3">
+                <div className="p-3 bg-slate-950 border border-secondary rounded-3 mb-3 small">
+                  <div className="row g-2">
+                    <div className="col-6">
+                      <span className="text-white-50 text-uppercase d-block mb-0.5" style={{ fontSize: '0.72rem' }}>Technician</span>
+                      <strong className="text-white">{selectedRequest.electrician_name}</strong>
+                      <span className="d-block text-white-50" style={{ fontSize: '0.8rem' }}>{selectedRequest.electrician_email}</span>
+                    </div>
+                    <div className="col-6">
+                      <span className="text-white-50 text-uppercase d-block mb-0.5" style={{ fontSize: '0.72rem' }}>Request Date</span>
+                      <strong className="text-white">{new Date(selectedRequest.request_date).toLocaleString()}</strong>
+                    </div>
+                    <div className="col-12 mt-2 pt-2 border-top border-secondary">
+                      <span className="text-white-50 text-uppercase d-block mb-0.5" style={{ fontSize: '0.72rem' }}>PCB Under Repair (Part Code)</span>
+                      <code className="text-warning fw-bold font-monospace bg-black px-2 py-0.5 border border-secondary rounded" style={{ fontSize: '0.85rem' }}>
+                        {selectedRequest.pcb_part_code || 'N/A'}
+                      </code>
+                    </div>
+                  </div>
+                </div>
+
+                <h6 className="fw-bold text-white mb-2 pb-1 border-bottom border-secondary" style={{ fontSize: '0.9rem' }}>Component Parts Allocation</h6>
+                <div className="d-flex flex-column gap-2" style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                  {selectedRequest.items.map((item) => (
+                    <div key={item.request_item_id} className="p-3 bg-dark border border-secondary rounded d-flex justify-content-between align-items-center">
+                      <div style={{ flex: 1 }}>
+                        <span className="fw-semibold text-white d-block" style={{ fontSize: '0.9rem' }}>{item.part_name}</span>
+                        <code className="text-warning small bg-black px-1.5 py-0.5 rounded">{item.part_code}</code>
+                      </div>
+                      <div className="d-flex align-items-center gap-3" style={{ width: '220px' }}>
+                        <div className="text-end" style={{ flex: 1 }}>
+                          <span className="text-white-50 small d-block">Requested</span>
+                          <span className="badge bg-secondary font-monospace">{item.requested_quantity}</span>
+                        </div>
+                        <div style={{ width: '120px' }}>
+                          <label className="text-white-50 small d-block mb-0.5">Allocate Qty</label>
+                          <input
+                            type="number"
+                            className="form-control form-control-sm bg-dark text-white border-secondary text-center font-monospace"
+                            min="0"
+                            value={allocationQuantities[item.request_item_id] !== undefined ? allocationQuantities[item.request_item_id] : ''}
+                            onChange={(e) => handleAllocQtyChange(item.request_item_id, e.target.value)}
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="modal-footer border-secondary px-4 py-3 d-flex justify-content-between">
+                <button type="button" className="btn btn-outline-light px-3" onClick={() => setSelectedRequest(null)}>Cancel</button>
+                <div className="d-flex gap-2">
+                  <button type="button" className="btn btn-danger fw-bold px-3" onClick={() => { handleReject(selectedRequest.id); setSelectedRequest(null); }}>Reject Request</button>
+                  <button type="button" className="btn btn-success fw-bold px-3" onClick={async () => {
+                    await handleApprove(selectedRequest.id, selectedRequest.items);
+                    setSelectedRequest(null);
+                  }}>Approve & Allocate</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -320,8 +320,12 @@ async function initializeInventorySystem(pool) {
                 id SERIAL PRIMARY KEY,
                 electrician_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                 request_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                status VARCHAR(50) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Completed'))
+                status VARCHAR(50) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Completed')),
+                pcb_part_code VARCHAR(100),
+                pcb_sr_no VARCHAR(100)
             );
+            ALTER TABLE requests ADD COLUMN IF NOT EXISTS pcb_part_code VARCHAR(100);
+            ALTER TABLE requests ADD COLUMN IF NOT EXISTS pcb_sr_no VARCHAR(100);
         `);
 
         // Create request_items

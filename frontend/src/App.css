@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
+@import url("https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css");
 
 /* ==========================================================================
    1. GLOBAL ARCHITECTURE & FONTS
@@ -295,5 +296,52 @@ button {
   border-radius: 12px !important;
   border: 1px solid #e2e8f0 !important;
   background: #ffffff;
+}
+
+/* ==========================================================================
+   4. PREMIUM COLLAPSIBLE SIDEBAR CUSTOM STYLES
+   ========================================================================== */
+.sidebar-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8 !important; /* Slate-400 */
+  transition: all 0.2s ease;
+  font-size: 0.9rem;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.sidebar-btn:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-btn.active-section {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: #f59e0b !important; /* Amber text */
+}
+
+.sidebar-sub-btn {
+  background: transparent;
+  border: none;
+  color: #64748b !important; /* Slate-500 */
+  transition: all 0.15s ease;
+  font-size: 0.82rem;
+  border-radius: 6px;
+  text-decoration: none;
+  padding: 8px 12px;
+}
+
+.sidebar-sub-btn:hover {
+  color: #cbd5e1 !important; /* Slate-300 */
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
+.sidebar-sub-btn.active-tab {
+  background-color: rgba(245, 158, 11, 0.12) !important; /* Subtle amber tint */
+  color: #f59e0b !important; /* Amber text */
+  font-weight: 700;
+  border-left: 3px solid #f59e0b;
+  border-radius: 0 6px 6px 0;
 }
 

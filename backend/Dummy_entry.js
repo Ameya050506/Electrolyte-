@@ -146,6 +146,33 @@ module.exports = (pool) => {
     };
 
     /**
+     * ===== GET /api/dummy/pcb-part-codes =====
+     * Fetch all unique PCB part codes
+     */
+    router.get('/pcb-part-codes', async (req, res) => {
+        try {
+            const query = `
+                SELECT DISTINCT part_code
+                FROM manufacturing_data
+                WHERE part_code IS NOT NULL AND part_code != ''
+                ORDER BY part_code ASC
+            `;
+            const result = await pool.query(query);
+            res.status(200).json({
+                success: true,
+                data: result.rows.map(row => row.part_code)
+            });
+        } catch (error) {
+            console.error('❌ Error fetching PCB part codes:', error.message);
+            res.status(500).json({
+                success: false,
+                message: 'Error fetching PCB part codes',
+                error: error.message
+            });
+        }
+    });
+
+    /**
      * ===== GET /api/dummy/remaining =====
      * Fetch count of dummy serial numbers with length <= 12 characters
      */

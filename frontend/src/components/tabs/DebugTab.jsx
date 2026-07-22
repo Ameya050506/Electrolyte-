@@ -35,7 +35,10 @@ const DebugTab = ({ pcbData, serialNumber, clientLotNo, isLoading, serialNumberI
   const [savedPreview, setSavedPreview] = useState([]);
 
   const applyEntryMutations = (next, name, value) => {
-    if (name === 'analysis') next.component_change = value.split(' ')[0];
+    if (name === 'analysis') {
+      const match = value.match(/[a-zA-Z]+\d+(?:\/[a-zA-Z]+\d+)*/);
+      next.component_change = match ? match[0].toUpperCase() : '';
+    }
     if (name === 'drv_mc_type') next.firmware_code = resolveFirmwareCode(pcbData['Part Code'], value);
     return next;
   };
@@ -50,14 +53,37 @@ const DebugTab = ({ pcbData, serialNumber, clientLotNo, isLoading, serialNumberI
       alert('Serial Number and Lot no. are required');
       return;
     }
+
+    // Client-side PCB rule validation
+    const componentChange = data.component_change || "";
+    const locations = componentChange.split('/').map(l => l.trim().toUpperCase()).filter(Boolean);
+    
+    const fuses = locations.filter(l => /^F\d+$/i.test(l));
+    if (fuses.length > 1) {
+      alert("PCB constraint violated: Each PCB can have only 1 fuse. Multiple fuses (e.g., F1 and F2) are not allowed.");
+      return;
+    }
+
+    const bd = locations.filter(l => /^BD\d+$/i.test(l));
+    if (bd.length > 1) {
+      alert("PCB constraint violated: Each PCB can have only 1 bridge diode. Multiple bridge diodes (e.g., BD1 and BD2) are not allowed.");
+      return;
+    }
+
     try {
+      const auth = JSON.parse(localStorage.getItem('ae_auth') || '{}');
+      const token = auth.token;
       const response = await fetch((import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000') + `/api/debug/${encodeURIComponent(serialNumber)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
         body: JSON.stringify({ serial_no: serialNumber, client_lot_no: clientLotNo, ...data })
       });
-      if (!response.ok) throw new Error('Save failed');
-      setMessage('✅ Saved successfully');
+      const resData = await response.json();
+      if (!response.ok) throw new Error(resData.error || resData.message || 'Save failed');
+      setMessage('✅ Saved successfully & parts deducted');
       setTimeout(() => setMessage(''), 3000);
       setSavedPreview((prev) => [
         { ...data, serial_no: serialNumber, client_lot_no: clientLotNo, savedAt: new Date().toLocaleString() },
@@ -70,9 +96,9 @@ const DebugTab = ({ pcbData, serialNumber, clientLotNo, isLoading, serialNumberI
         serialNumberInputRef.current.focus();
         serialNumberInputRef.current.select();
       }
-    } catch {
-      setMessage('❌ Save failed');
-      setTimeout(() => setMessage(''), 3000);
+    } catch (err) {
+      setMessage(`❌ ${err.message || 'Save failed'}`);
+      setTimeout(() => setMessage(''), 5000);
     }
   };
 

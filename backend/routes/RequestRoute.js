@@ -9,6 +9,7 @@ module.exports = (pool) => {
         try {
             let query = `
                 SELECT r.id, r.request_date, r.status, r.electrician_id, u.name as electrician_name, u.email as electrician_email,
+                       r.pcb_part_code, r.pcb_sr_no,
                        json_agg(
                            json_build_object(
                                'request_item_id', ri.id,
@@ -37,7 +38,7 @@ module.exports = (pool) => {
                 params.push(req.user.id);
             }
 
-            query += ' GROUP BY r.id, u.name, u.email ORDER BY r.request_date DESC';
+            query += ' GROUP BY r.id, u.name, u.email, r.pcb_part_code, r.pcb_sr_no ORDER BY r.request_date DESC';
 
             const result = await pool.query(query, params);
             return res.json({ success: true, requests: result.rows });
@@ -49,7 +50,7 @@ module.exports = (pool) => {
 
     // 2. Submit a new parts request (Electrician/User only)
     router.post('/', authenticate, async (req, res) => {
-        const { items } = req.body; // Expected format: [ { inventory_id: 1, requested_quantity: 5 } ]
+        const { items, pcb_part_code, pcb_sr_no } = req.body; // Expected format: [ { inventory_id: 1, requested_quantity: 5 } ]
 
         if (!items || !Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, error: 'Request items array is required.' });
@@ -61,8 +62,8 @@ module.exports = (pool) => {
 
             // Insert Request parent record
             const reqResult = await client.query(
-                'INSERT INTO requests (electrician_id, status) VALUES ($1, $2) RETURNING *',
-                [req.user.id, 'Pending']
+                'INSERT INTO requests (electrician_id, status, pcb_part_code, pcb_sr_no) VALUES ($1, $2, $3, $4) RETURNING *',
+                [req.user.id, 'Pending', pcb_part_code || null, pcb_sr_no || null]
             );
             const requestId = reqResult.rows[0].id;
 

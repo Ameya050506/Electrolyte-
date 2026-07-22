@@ -75,7 +75,7 @@ function DebugForm({
           </div>
 
           <div className="col-12">
-            <label className="form-label mb-1">Debugging Micro-Analysis</label>
+            <label className="form-label mb-1">Analysis</label>
             <textarea
               name="analysis"
               rows="2"
@@ -89,7 +89,7 @@ function DebugForm({
           </div>
 
           <div className="col-md-6">
-            <label className="form-label mb-1">Component Allocations / Changes</label>
+            <label className="form-label mb-1">Changes</label>
             <input
               name="component_change"
               type="text"

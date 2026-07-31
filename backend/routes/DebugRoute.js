@@ -40,6 +40,17 @@ module.exports = (pool) => {
         try {
             await client.query('BEGIN');
 
+            // Get the PCB's part code from manufacturing_data using serialNumber and clientLotNo
+            const pcbRes = await client.query(
+                'SELECT part_code FROM manufacturing_data WHERE pcb_sr_no = $1 AND client_lot_no = $2 LIMIT 1',
+                [serialNumber, clientLotNo]
+            );
+            if (pcbRes.rowCount === 0) {
+                await client.query('ROLLBACK');
+                return res.status(404).json({ error: "PCB Serial Number and Lot combination not found in manufacturing logs" });
+            }
+            const pcbPartCode = pcbRes.rows[0].part_code;
+
             let userId = req.user?.id;
             if (!userId && data.debug_engineer) {
                 const userRes = await client.query('SELECT id FROM users WHERE name ILIKE $1 OR email ILIKE $1 LIMIT 1', [data.debug_engineer]);
@@ -82,10 +93,11 @@ module.exports = (pool) => {
                               AND r.status = 'Approved'
                               AND (inv.category ILIKE $2 OR inv.part_name ILIKE $3)
                               AND al.allocated_quantity > COALESCE(us.used_quantity, 0)
-                            ORDER BY r.request_date ASC
+                              AND (r.pcb_part_code = $4 OR r.pcb_part_code IS NULL)
+                            ORDER BY (CASE WHEN r.pcb_part_code = $4 THEN 1 ELSE 0 END) DESC, r.request_date ASC
                             LIMIT 1
                         `;
-                        const allocRes = await client.query(allocQuery, [userId, categoryPattern, namePattern]);
+                        const allocRes = await client.query(allocQuery, [userId, categoryPattern, namePattern, pcbPartCode]);
                         if (allocRes.rowCount > 0) {
                             const alloc = allocRes.rows[0];
                             const newUsedQty = parseInt(alloc.used_quantity, 10) + 1;
@@ -97,26 +109,11 @@ module.exports = (pool) => {
                                 DO UPDATE SET used_quantity = EXCLUDED.used_quantity, updated_at = NOW()
                             `, [alloc.id, newUsedQty]);
 
-                            const hasPrevUsage = await client.query('SELECT 1 FROM usage WHERE allocation_id = $1', [alloc.id]);
-                            let stockAdjustment = 0;
-                            if (hasPrevUsage.rowCount === 0) {
-                                stockAdjustment = alloc.allocated_quantity - newUsedQty;
-                            } else {
-                                stockAdjustment = parseInt(alloc.used_quantity, 10) - newUsedQty;
-                            }
-
-                            if (stockAdjustment !== 0) {
-                                await client.query(
-                                    'UPDATE inventory SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2',
-                                    [stockAdjustment, alloc.inventory_id]
-                                );
-                            }
-
+                            // Check if all allocated items in this request are fully completed (used qty matches allocated qty)
                             const countRes = await client.query(`
                                 SELECT 
-                                     COUNT(ri.id) as total_items,
-                                     COUNT(al.id) as allocated_items,
-                                     COUNT(us.id) as usage_submitted
+                                     SUM(COALESCE(al.allocated_quantity, 0)) as total_alloc_qty,
+                                     SUM(COALESCE(us.used_quantity, 0)) as total_used_qty
                                  FROM request_items ri
                                  LEFT JOIN allocations al ON ri.id = al.request_item_id
                                  LEFT JOIN usage us ON al.id = us.allocation_id
@@ -124,12 +121,21 @@ module.exports = (pool) => {
                             `, [alloc.request_id]);
                             
                             const counts = countRes.rows[0];
-                            if (counts.total_items > 0 && counts.total_items == counts.usage_submitted) {
+                            const totalAlloc = parseInt(counts.total_alloc_qty || 0, 10);
+                            const totalUsed = parseInt(counts.total_used_qty || 0, 10);
+                            if (totalAlloc > 0 && totalAlloc === totalUsed) {
                                 await client.query(
                                     "UPDATE requests SET status = 'Completed' WHERE id = $1",
                                     [alloc.request_id]
                                 );
                             }
+                        } else {
+                            // If no allocation is found for this category, block the debug entry
+                            const categoryClean = categoryPattern.replace(/%/g, '');
+                            await client.query('ROLLBACK');
+                            return res.status(400).json({ 
+                                error: `Insufficient allocated parts in your bucket for location: ${loc} (Category: ${categoryClean}). Please request parts first.` 
+                            });
                         }
                     }
                 }

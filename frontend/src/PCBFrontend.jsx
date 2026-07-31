@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ComponentRequestTab from './components/tabs/ComponentRequestTab';
-import ElectricianInventoryTab from './components/tabs/ElectricianInventoryTab';
+import ElectricianAllocationsTab from './components/tabs/ElectricianAllocationsTab';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import FileUploadSection from './components/tabs/FileUploadSection';
 import FinalTestTab from './components/tabs/FinalTestTab';
@@ -376,7 +376,7 @@ const PCBFrontend = () => {
                 <ComponentRequestTab serialNumber={serialNumber} clientLotNo={clientLotNo} />
               )}
               {activeSection === 'inventory' && activeTab === 'elect_inventory' && (
-                <ElectricianInventoryTab />
+                <ElectricianAllocationsTab />
               )}
 
               {/* READ-ONLY PERFORMANCE DASHBOARD TAB FOR TECHNICIANS */}

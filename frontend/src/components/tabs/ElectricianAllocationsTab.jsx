@@ -3,9 +3,6 @@ import React, { useState, useEffect } from 'react';
 const ElectricianAllocationsTab = () => {
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [usageInputs, setUsageInputs] = useState({});
-  const [msg, setMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
 
   const auth = JSON.parse(localStorage.getItem('ae_auth') || '{}');
   const token = auth.token;
@@ -19,7 +16,6 @@ const ElectricianAllocationsTab = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        // Extract allocated items from requests list
         const list = [];
         data.requests.forEach(req => {
           if (req.status === 'Approved' || req.status === 'Completed') {
@@ -50,77 +46,17 @@ const ElectricianAllocationsTab = () => {
     }
   }, [token]);
 
-  const handleInputChange = (allocId, value) => {
-    setUsageInputs(prev => ({
-      ...prev,
-      [allocId]: value
-    }));
-  };
-
-  const handleUsageSubmit = async (e, alloc) => {
-    e.preventDefault();
-    setMsg('');
-    setErrorMsg('');
-
-    const value = usageInputs[alloc.allocation_id];
-    if (value === undefined || value === '') {
-      setErrorMsg('Please enter a usage quantity.');
-      return;
-    }
-
-    const usedQty = parseInt(value, 10);
-    if (isNaN(usedQty) || usedQty < 0) {
-      setErrorMsg('Please enter a valid non-negative number.');
-      return;
-    }
-
-    if (usedQty > alloc.allocated_quantity) {
-      setErrorMsg(`Used quantity (${usedQty}) cannot exceed allocated quantity (${alloc.allocated_quantity}).`);
-      return;
-    }
-
-    try {
-      const res = await fetch(`${API_BASE}/api/requests/usage`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          allocation_id: alloc.allocation_id,
-          used_quantity: usedQty
-        })
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setMsg(`✅ Usage for ${alloc.part_name} reported successfully.`);
-        fetchAllocations();
-        setUsageInputs(prev => ({ ...prev, [alloc.allocation_id]: '' }));
-        setTimeout(() => setMsg(''), 4000);
-      } else {
-        setErrorMsg(data.error || 'Failed to submit usage.');
-      }
-    } catch (err) {
-      console.error('Usage submission error:', err);
-      setErrorMsg('Error contacting server.');
-    }
-  };
-
   return (
     <div className="container-fluid px-0">
       {/* HEADER ROW */}
       <div className="row mb-3">
         <div className="col-12 border-bottom pb-2">
           <p className="eyebrow text-warning mb-0" style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-            Allocations & Usage
+            Allocated Parts Bucket
           </p>
-          <h5 className="fw-bold text-white m-0">My Allocated Parts & Usage Logs</h5>
+          <h5 className="fw-bold text-white m-0">My Personal Stock (Allocated vs Used)</h5>
         </div>
       </div>
-
-      {msg && <div className="alert alert-success py-2 px-3 small rounded-3 mb-3">{msg}</div>}
-      {errorMsg && <div className="alert alert-danger py-2 px-3 small rounded-3 mb-3">⚠️ {errorMsg}</div>}
 
       {/* ALLOCATIONS LIST */}
       <div className="row">
@@ -134,19 +70,18 @@ const ElectricianAllocationsTab = () => {
                     <th>Part Name</th>
                     <th>Part Code</th>
                     <th>Allocated Quantity</th>
-                    <th>Used Quantity</th>
-                    <th>Unused Left</th>
-                    <th className="pe-2 text-end" style={{ width: '250px' }}>Report Usage</th>
+                    <th>Used Quantity (from Debug)</th>
+                    <th>Remaining Bucket</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="7" className="text-center py-4 text-muted">Syncing allocation logs...</td>
+                      <td colSpan="6" className="text-center py-4 text-muted">Syncing allocation logs...</td>
                     </tr>
                   ) : allocations.length === 0 ? (
                     <tr>
-                      <td colSpan="7" className="text-center py-4 text-muted">No allocations found. Requests must be approved by the admin.</td>
+                      <td colSpan="6" className="text-center py-4 text-muted">No allocations found. Requests must be approved by the admin.</td>
                     </tr>
                   ) : (
                     allocations.map((alloc) => {
@@ -162,23 +97,6 @@ const ElectricianAllocationsTab = () => {
                             <span className={`badge font-monospace ${unusedQty > 0 ? 'bg-warning text-dark' : 'bg-light text-dark'}`}>
                               {unusedQty}
                             </span>
-                          </td>
-                          <td className="pe-2 text-end">
-                            <form className="d-flex align-items-center justify-content-end gap-2" onSubmit={(e) => handleUsageSubmit(e, alloc)}>
-                              <input
-                                type="number"
-                                className="form-control form-control-sm bg-dark text-white border-secondary text-center"
-                                style={{ width: '70px' }}
-                                min="0"
-                                max={alloc.allocated_quantity}
-                                placeholder="Qty"
-                                value={usageInputs[alloc.allocation_id] !== undefined ? usageInputs[alloc.allocation_id] : ''}
-                                onChange={(e) => handleInputChange(alloc.allocation_id, e.target.value)}
-                              />
-                              <button type="submit" className="btn btn-sm btn-warning text-dark fw-bold">
-                                Submit
-                              </button>
-                            </form>
                           </td>
                         </tr>
                       );

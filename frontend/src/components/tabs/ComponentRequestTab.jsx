@@ -200,7 +200,7 @@ const ComponentRequestTab = () => {
                   ) : (
                     inventory.map(item => (
                       <option key={item.id} value={item.id}>
-                        {item.part_name} ({item.part_code}) — Stock: {item.quantity} {item.unit}
+                        {item.part_name} — Stock: {item.quantity} {item.unit}
                       </option>
                     ))
                   )}

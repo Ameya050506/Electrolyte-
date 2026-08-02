@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import MasterBomManagement from './MasterBomManagement';
 
 const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers, usersLoading, onLogout }) => {
-  const [activeTab, setActiveTab] = useState('iam'); // iam, inventory, requests, reports
+  const [activeTab, setActiveTab] = useState('iam'); // iam, inventory, requests, reports, bom
 
   // IAM state
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'user' });
@@ -11,7 +12,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
   // Inventory state
   const [inventoryList, setInventoryList] = useState([]);
   const [invLoading, setInvLoading] = useState(false);
-  const [invForm, setInvForm] = useState({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10 });
+  const [invForm, setInvForm] = useState({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10, make: '', manufacturer: '' });
   const [invFeedback, setInvFeedback] = useState(null);
   const [editingInv, setEditingInv] = useState(false);
 
@@ -151,7 +152,9 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
       category: invForm.category,
       quantity: parseInt(invForm.quantity, 10),
       unit: invForm.unit,
-      minimum_stock: parseInt(invForm.minimum_stock, 10)
+      minimum_stock: parseInt(invForm.minimum_stock, 10),
+      make: invForm.make,
+      manufacturer: invForm.manufacturer
     };
 
     try {
@@ -173,7 +176,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
       const data = await res.json();
       if (res.ok) {
         setInvFeedback({ type: 'success', text: editingInv ? 'Part updated successfully.' : 'New part added to inventory.' });
-        setInvForm({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10 });
+        setInvForm({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10, make: '', manufacturer: '' });
         setEditingInv(false);
         fetchInventory();
         fetchStats();
@@ -338,10 +341,20 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
         <button className={`btn btn-sm ${activeTab === 'reports' ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-light'}`} onClick={() => setActiveTab('reports')}>
           History & Reports
         </button>
+        <button className={`btn btn-sm ${activeTab === 'bom' ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-light'}`} onClick={() => setActiveTab('bom')}>
+          Master BOM Management
+        </button>
       </div>
 
       {/* MAIN VIEW AREA CONTAINER */}
       <div className="row g-4">
+        {/* TAB Master BOM */}
+        {activeTab === 'bom' && (
+          <div className="col-12 animate-fade-in">
+            <MasterBomManagement />
+          </div>
+        )}
+
         {/* TAB 1: IAM (STAFF DIRECTORY) */}
         {activeTab === 'iam' && (
           <>
@@ -448,16 +461,24 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                   {invFeedback && <div className={`alert alert-${invFeedback.type} py-2 px-3 small rounded-3 mb-3`}>{invFeedback.text}</div>}
                   <form onSubmit={handleInvSubmit} className="row g-3">
                     <div className="col-12">
-                      <label className="form-label mb-1">Component Name</label>
-                      <input type="text" name="part_name" className="form-control bg-dark text-white border-secondary" placeholder="e.g. STM8s Chip" value={invForm.part_name} onChange={handleInvChange} required />
+                      <label className="form-label mb-1">UID (Part Code)</label>
+                      <input type="text" name="part_code" className="form-control bg-dark text-white border-secondary" placeholder="e.g. UID00001 or SA0019" value={invForm.part_code} onChange={handleInvChange} required disabled={editingInv} />
                     </div>
                     <div className="col-12">
-                      <label className="form-label mb-1">Unique Part Code</label>
-                      <input type="text" name="part_code" className="form-control bg-dark text-white border-secondary" placeholder="e.g. SA0019" value={invForm.part_code} onChange={handleInvChange} required />
+                      <label className="form-label mb-1">Component Description</label>
+                      <input type="text" name="part_name" className="form-control bg-dark text-white border-secondary" placeholder="e.g. 100nF 0805 Capacitor" value={invForm.part_name} onChange={handleInvChange} required />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-1">Make</label>
+                      <input type="text" name="make" className="form-control bg-dark text-white border-secondary" placeholder="e.g. Yageo" value={invForm.make || ''} onChange={handleInvChange} />
+                    </div>
+                    <div className="col-6">
+                      <label className="form-label mb-1">Manufacturer</label>
+                      <input type="text" name="manufacturer" className="form-control bg-dark text-white border-secondary" placeholder="e.g. ST" value={invForm.manufacturer || ''} onChange={handleInvChange} />
                     </div>
                     <div className="col-12">
-                      <label className="form-label mb-1">Category Group</label>
-                      <input type="text" name="category" className="form-control bg-dark text-white border-secondary" placeholder="e.g. ICs, Capacitors, Resistors" value={invForm.category} onChange={handleInvChange} required />
+                      <label className="form-label mb-1">Category Group (Auto-assigned)</label>
+                      <input type="text" name="category" className="form-control bg-dark text-white border-secondary" placeholder="e.g. Capacitors, Resistors" value={invForm.category || ''} onChange={handleInvChange} disabled />
                     </div>
                     <div className="col-6">
                       <label className="form-label mb-1">Physical Stock</label>
@@ -478,7 +499,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                       {editingInv && (
                         <button className="btn btn-outline-light w-100 py-2" type="button" onClick={() => {
                           setEditingInv(false);
-                          setInvForm({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10 });
+                          setInvForm({ id: null, part_name: '', part_code: '', category: '', quantity: 0, unit: 'pcs', minimum_stock: 10, make: '', manufacturer: '' });
                         }}>
                           Cancel
                         </button>
@@ -500,9 +521,9 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                     <table className="table table-dark align-middle mb-0" style={{ fontSize: '0.85rem' }}>
                       <thead>
                         <tr>
-                          <th className="ps-3">Part Details</th>
-                          <th>Code</th>
-                          <th>Category</th>
+                          <th className="ps-3">UID</th>
+                          <th>Description</th>
+                          <th>Make / Mfg</th>
                           <th>In Stock</th>
                           <th>Alert Limit</th>
                           <th className="pe-3 text-end" style={{ width: '130px' }}>Control Action</th>
@@ -520,9 +541,12 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                         ) : (
                           inventoryList.map((item) => (
                             <tr key={item.id}>
-                              <td className="fw-bold text-white ps-3">{item.part_name}</td>
-                              <td><code className="text-warning bg-black px-1.5 py-0.5 border border-secondary rounded">{item.part_code}</code></td>
-                              <td>{item.category}</td>
+                              <td className="fw-bold text-warning ps-3">{item.uid || item.part_code}</td>
+                              <td className="text-white">{item.part_name}</td>
+                              <td>
+                                <small className="text-white-50 d-block">{item.make || '-'}</small>
+                                <small className="text-muted d-block">{item.manufacturer || '-'}</small>
+                              </td>
                               <td>
                                 <span className={`badge ${item.quantity < item.minimum_stock ? 'bg-danger text-white' : 'bg-success text-white'}`}>
                                   {item.quantity} {item.unit}
@@ -562,7 +586,7 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                       <tr>
                         <th className="ps-3">Technician / Electrician</th>
                         <th>Request Date</th>
-                        <th>PCB Part Code</th>
+                        <th>Target PCB</th>
                         <th>Component Details</th>
                         <th>Required Qty</th>
                         <th>Status</th>
@@ -596,7 +620,17 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                                 )}
                                 {idx === 0 && (
                                   <td className="font-monospace" rowSpan={req.items.length}>
-                                    <span className="badge bg-secondary">{req.pcb_part_code || 'N/A'}</span>
+                                    <div className="d-flex flex-column gap-1 small">
+                                      {req.pcb_sr_no ? (
+                                        <>
+                                          <div><span className="text-white-50">S/N:</span> <code className="text-white">{req.pcb_sr_no}</code></div>
+                                          <div><span className="text-white-50">Lot:</span> <code className="text-white">{req.client_lot_no || 'NA'}</code></div>
+                                          <div><span className="text-white-50">Model:</span> <span className="badge bg-secondary">{req.pcb_part_code}</span></div>
+                                        </>
+                                      ) : (
+                                        <span className="badge bg-secondary">{req.pcb_part_code || 'N/A'}</span>
+                                      )}
+                                    </div>
                                   </td>
                                 )}
                                 <td>
@@ -792,10 +826,18 @@ const AdminDashboard = ({ currentUser, users = [], onCreateUser, onRefreshUsers,
                       <strong className="text-white">{new Date(selectedRequest.request_date).toLocaleString()}</strong>
                     </div>
                     <div className="col-12 mt-2 pt-2 border-top border-secondary">
-                      <span className="text-white-50 text-uppercase d-block mb-0.5" style={{ fontSize: '0.72rem' }}>PCB Under Repair (Part Code)</span>
-                      <code className="text-warning fw-bold font-monospace bg-black px-2 py-0.5 border border-secondary rounded" style={{ fontSize: '0.85rem' }}>
-                        {selectedRequest.pcb_part_code || 'N/A'}
-                      </code>
+                      <span className="text-white-50 text-uppercase d-block mb-0.5" style={{ fontSize: '0.72rem' }}>PCB Under Repair</span>
+                      {selectedRequest.pcb_sr_no ? (
+                        <div className="row g-2 mt-1">
+                          <div className="col-6"><span className="text-white-50">S/N:</span> <code className="text-white font-monospace bg-black px-2 py-0.5 border border-secondary rounded" style={{ fontSize: '0.76rem' }}>{selectedRequest.pcb_sr_no}</code></div>
+                          <div className="col-6"><span className="text-white-50">Lot:</span> <code className="text-white font-monospace bg-black px-2 py-0.5 border border-secondary rounded" style={{ fontSize: '0.76rem' }}>{selectedRequest.client_lot_no || 'NA'}</code></div>
+                          <div className="col-12 mt-1.5"><span className="text-white-50">Model Code:</span> <span className="badge bg-secondary ms-1">{selectedRequest.pcb_part_code}</span></div>
+                        </div>
+                      ) : (
+                        <code className="text-warning fw-bold font-monospace bg-black px-2 py-0.5 border border-secondary rounded" style={{ fontSize: '0.85rem' }}>
+                          {selectedRequest.pcb_part_code || 'N/A'}
+                        </code>
+                      )}
                     </div>
                   </div>
                 </div>

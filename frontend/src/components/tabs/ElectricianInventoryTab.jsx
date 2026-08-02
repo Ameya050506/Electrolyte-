@@ -51,7 +51,7 @@ const ElectricianInventoryTab = () => {
           <input
             type="text"
             className="form-control bg-dark text-white border-secondary"
-            placeholder="Search by part name or code..."
+            placeholder="Search by UID or description..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
@@ -66,9 +66,9 @@ const ElectricianInventoryTab = () => {
               <table className="table table-dark table-striped align-middle mb-0" style={{ fontSize: '0.85rem' }}>
                 <thead>
                   <tr>
-                    <th className="ps-2">Part Name</th>
-                    <th>Part Code</th>
-                    <th>Category</th>
+                    <th className="ps-2">UID</th>
+                    <th>Description</th>
+                    <th>Make / Mfg</th>
                     <th>Available Quantity</th>
                     <th>Status</th>
                   </tr>
@@ -87,9 +87,12 @@ const ElectricianInventoryTab = () => {
                       const isLowStock = item.quantity < item.minimum_stock;
                       return (
                         <tr key={item.id} className="hover-bg-light">
-                          <td className="fw-bold text-white ps-2">{item.part_name}</td>
-                          <td><code className="text-warning bg-dark px-1.5 py-0.5 border border-secondary rounded">{item.part_code}</code></td>
-                          <td>{item.category}</td>
+                          <td className="fw-bold text-warning ps-2">{item.uid || item.part_code}</td>
+                          <td className="text-white">{item.part_name}</td>
+                          <td>
+                            <small className="text-white-50 d-block">{item.make || '-'}</small>
+                            <small className="text-muted d-block">{item.manufacturer || '-'}</small>
+                          </td>
                           <td>
                             <span className={`badge font-monospace ${isLowStock ? 'bg-danger text-white' : 'bg-success text-white'}`}>
                               {item.quantity} {item.unit}

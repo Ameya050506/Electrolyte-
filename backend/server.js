@@ -25,6 +25,7 @@ const authRoutes = require('./routes/AuthRoutes');
 const inventoryRoutes = require('./routes/InventoryRoute');
 const requestRoutes = require('./routes/RequestRoute');
 const dashboardRoutes = require('./routes/DashboardRoute');
+const bomRoutes = require('./routes/BomRoutes');
 
 // Database Initialization
 const { initializeDatabaseOnce } = require('./utils/dbInitializer');
@@ -69,6 +70,9 @@ app.use('/api/requests', requestRouterInstance);
 
 const dashboardRouterInstance = dashboardRoutes(pool);
 app.use('/api/dashboard', dashboardRouterInstance);
+
+const bomRouterInstance = bomRoutes(pool);
+app.use('/api/master-bom', bomRouterInstance);
 
 // ==================== ERROR HANDLING ====================
 app.use(notFoundHandler);

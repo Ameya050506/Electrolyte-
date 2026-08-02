@@ -9,14 +9,22 @@ module.exports = (pool) => {
         try {
             let query = `
                 SELECT r.id, r.request_date, r.status, r.electrician_id, u.name as electrician_name, u.email as electrician_email,
-                       r.pcb_part_code, r.pcb_sr_no,
+                       r.pcb_part_code, r.pcb_sr_no, r.client_lot_no,
                        json_agg(
                            json_build_object(
                                'request_item_id', ri.id,
-                               'inventory_id', ri.inventory_id,
-                               'part_name', inv.part_name,
-                               'part_code', inv.part_code,
-                               'category', inv.category,
+                               'inventory_id', ri.uid,
+                               'uid', ri.uid,
+                               'part_name', c.description,
+                               'part_code', ri.uid,
+                               'location', ri.location,
+                               'category', CASE 
+                                   WHEN c.description ILIKE '%capacitor%' THEN 'Capacitor'
+                                   WHEN c.description ILIKE '%resistor%' OR c.description ILIKE '%Ω%' THEN 'Resistor'
+                                   WHEN c.description ILIKE '%ic%' OR c.description ILIKE '%driver%' OR c.description ILIKE '%microcontroller%' THEN 'IC'
+                                   WHEN c.description ILIKE '%led%' THEN 'LED'
+                                   ELSE 'Other'
+                               END,
                                'requested_quantity', ri.requested_quantity,
                                'allocated_quantity', COALESCE(al.allocated_quantity, 0),
                                'used_quantity', COALESCE(us.used_quantity, 0),
@@ -26,7 +34,7 @@ module.exports = (pool) => {
                 FROM requests r
                 JOIN users u ON r.electrician_id = u.id
                 JOIN request_items ri ON r.id = ri.request_id
-                JOIN inventory inv ON ri.inventory_id = inv.id
+                JOIN master_components c ON ri.uid = c.uid
                 LEFT JOIN allocations al ON ri.id = al.request_item_id
                 LEFT JOIN usage us ON al.id = us.allocation_id
             `;
@@ -38,7 +46,7 @@ module.exports = (pool) => {
                 params.push(req.user.id);
             }
 
-            query += ' GROUP BY r.id, u.name, u.email, r.pcb_part_code, r.pcb_sr_no ORDER BY r.request_date DESC';
+            query += ' GROUP BY r.id, u.name, u.email, r.pcb_part_code, r.pcb_sr_no, r.client_lot_no ORDER BY r.request_date DESC';
 
             const result = await pool.query(query, params);
             return res.json({ success: true, requests: result.rows });
@@ -50,7 +58,7 @@ module.exports = (pool) => {
 
     // 2. Submit a new parts request (Electrician/User only)
     router.post('/', authenticate, async (req, res) => {
-        const { items, pcb_part_code, pcb_sr_no } = req.body; // Expected format: [ { inventory_id: 1, requested_quantity: 5 } ]
+        const { items, pcb_part_code, pcb_sr_no, client_lot_no } = req.body; 
 
         if (!items || !Array.isArray(items) || items.length === 0) {
             return res.status(400).json({ success: false, error: 'Request items array is required.' });
@@ -62,19 +70,22 @@ module.exports = (pool) => {
 
             // Insert Request parent record
             const reqResult = await client.query(
-                'INSERT INTO requests (electrician_id, status, pcb_part_code, pcb_sr_no) VALUES ($1, $2, $3, $4) RETURNING *',
-                [req.user.id, 'Pending', pcb_part_code || null, pcb_sr_no || null]
+                'INSERT INTO requests (electrician_id, status, pcb_part_code, pcb_sr_no, client_lot_no) VALUES ($1, $2, $3, $4, $5) RETURNING *',
+                [req.user.id, 'Pending', pcb_part_code || null, pcb_sr_no || null, client_lot_no || null]
             );
             const requestId = reqResult.rows[0].id;
 
             // Insert Request Items
             for (const item of items) {
-                if (!item.inventory_id || !item.requested_quantity || item.requested_quantity <= 0) {
+                const targetUid = item.uid || item.inventory_id;
+                const location = item.location || 'Unknown';
+
+                if (!targetUid || !item.requested_quantity || item.requested_quantity <= 0) {
                     throw new Error('Invalid request item details');
                 }
                 await client.query(
-                    'INSERT INTO request_items (request_id, inventory_id, requested_quantity) VALUES ($1, $2, $3)',
-                    [requestId, item.inventory_id, parseInt(item.requested_quantity, 10)]
+                    'INSERT INTO request_items (request_id, uid, location, requested_quantity) VALUES ($1, $2, $3, $4)',
+                    [requestId, targetUid, location, parseInt(item.requested_quantity, 10)]
                 );
             }
 
@@ -92,7 +103,7 @@ module.exports = (pool) => {
     // 3. Admin approve request & allocate inventory (Admin only)
     router.post('/:id/approve', authenticate, requireRole('admin'), async (req, res) => {
         const { id } = req.params;
-        const { allocations } = req.body; // Expected format: [ { request_item_id: 10, allocated_quantity: 5 } ]
+        const { allocations } = req.body; 
 
         if (!allocations || !Array.isArray(allocations)) {
             return res.status(400).json({ success: false, error: 'Allocations array is required.' });
@@ -117,27 +128,29 @@ module.exports = (pool) => {
                     throw new Error('Invalid allocation quantity.');
                 }
 
-                // Get inventory item info
+                // Get request item info
                 const itemRes = await client.query(
-                    `SELECT inventory_id FROM request_items WHERE id = $1`,
+                    `SELECT uid FROM request_items WHERE id = $1`,
                     [alloc.request_item_id]
                 );
                 if (itemRes.rowCount === 0) {
                     throw new Error('Request item not found.');
                 }
-                const inventoryId = itemRes.rows[0].inventory_id;
+                const uid = itemRes.rows[0].uid;
 
                 // Check stock and lock
                 const stockRes = await client.query(
-                    `SELECT quantity, part_name FROM inventory WHERE id = $1 FOR UPDATE`,
-                    [inventoryId]
+                    `SELECT available_quantity as quantity FROM inventory WHERE uid = $1 FOR UPDATE`,
+                    [uid]
                 );
                 if (stockRes.rowCount === 0) {
-                    throw new Error('Inventory item not found.');
+                    throw new Error(`Inventory item for UID ${uid} not found.`);
                 }
                 const currentStock = stockRes.rows[0].quantity;
                 if (currentStock < alloc.allocated_quantity) {
-                    throw new Error(`Insufficient stock for ${stockRes.rows[0].part_name}. Current stock: ${currentStock}, attempting to allocate ${alloc.allocated_quantity}.`);
+                    const descRes = await client.query('SELECT description FROM master_components WHERE uid = $1', [uid]);
+                    const partDesc = descRes.rows[0]?.description || uid;
+                    throw new Error(`Insufficient stock for component ${partDesc}. Current stock: ${currentStock}, attempting to allocate ${alloc.allocated_quantity}.`);
                 }
 
                 await client.query(
@@ -148,8 +161,8 @@ module.exports = (pool) => {
 
                 // Decrement inventory stock on allocation
                 await client.query(
-                    `UPDATE inventory SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`,
-                    [parseInt(alloc.allocated_quantity, 10), inventoryId]
+                    `UPDATE inventory SET available_quantity = available_quantity - $1, last_updated = NOW() WHERE uid = $2`,
+                    [parseInt(alloc.allocated_quantity, 10), uid]
                 );
             }
 
@@ -198,16 +211,14 @@ module.exports = (pool) => {
         try {
             await client.query('BEGIN');
 
-            // 1. Fetch and Lock Allocation to check quantity and identify component, along with existing usage if any
+            // 1. Fetch and Lock Allocation to check quantity and identify component
             const allocRes = await client.query(
-                `SELECT al.*, ri.inventory_id, ri.request_id, r.electrician_id, 
-                        inv.quantity as current_stock, inv.part_name,
-                        us.used_quantity as prev_used_quantity
+                `SELECT al.*, ri.uid, ri.location, ri.request_id, r.electrician_id, r.pcb_part_code,
+                        inv.available_quantity as current_stock
                  FROM allocations al
                  JOIN request_items ri ON al.request_item_id = ri.id
                  JOIN requests r ON ri.request_id = r.id
-                 JOIN inventory inv ON ri.inventory_id = inv.id
-                 LEFT JOIN usage us ON al.id = us.allocation_id
+                 JOIN inventory inv ON ri.uid = inv.uid
                  WHERE al.id = $1 FOR UPDATE`,
                 [allocation_id]
             );
@@ -217,6 +228,14 @@ module.exports = (pool) => {
             }
 
             const allocation = allocRes.rows[0];
+
+            // Fetch existing usage if any (without FOR UPDATE)
+            const usageCheck = await client.query(
+                `SELECT used_quantity FROM usage WHERE allocation_id = $1`,
+                [allocation_id]
+            );
+            const prev_used_quantity = usageCheck.rowCount > 0 ? usageCheck.rows[0].used_quantity : null;
+            allocation.prev_used_quantity = prev_used_quantity;
 
             // Verify if electrician owns this request or if they are admin
             if (req.user.role !== 'admin' && allocation.electrician_id !== req.user.id) {
@@ -249,12 +268,33 @@ module.exports = (pool) => {
 
             if (stockAdjustment !== 0) {
                 await client.query(
-                    'UPDATE inventory SET quantity = quantity + $1, updated_at = NOW() WHERE id = $2',
-                    [stockAdjustment, allocation.inventory_id]
+                    'UPDATE inventory SET available_quantity = available_quantity + $1, last_updated = NOW() WHERE uid = $2',
+                    [stockAdjustment, allocation.uid]
                 );
             }
 
-            // 4. Update request status to 'Completed' if all its allocations have usage recorded
+            // 4. Update Consumption History log (Phase 0 & 7)
+            const remarksKey = `Allocation #${allocation_id} for request #${allocation.request_id}`;
+            await client.query(
+                `DELETE FROM consumption_history WHERE remarks = $1`,
+                [remarksKey]
+            );
+
+            if (parseInt(used_quantity, 10) > 0) {
+                await client.query(`
+                    INSERT INTO consumption_history (uid, part_code, location, quantity, user_id, remarks)
+                    VALUES ($1, $2, $3, $4, $5, $6)
+                `, [
+                    allocation.uid, 
+                    allocation.pcb_part_code || 'Unknown PCB', 
+                    allocation.location || 'Unknown Location', 
+                    parseInt(used_quantity, 10), 
+                    allocation.electrician_id, 
+                    remarksKey
+                ]);
+            }
+
+            // 5. Update request status to 'Completed' if all its allocations have usage recorded
             const countRes = await client.query(
                 `SELECT 
                      COUNT(ri.id) as total_items,

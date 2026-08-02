@@ -299,22 +299,66 @@ async function initializeInventorySystem(pool) {
             ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'user', 'electrician'));
         `);
 
-        // Create inventory
+        // 1. Create master_components table
         await client.query(`
-            CREATE TABLE IF NOT EXISTS inventory (
-                id SERIAL PRIMARY KEY,
-                part_name VARCHAR(255) NOT NULL,
-                part_code VARCHAR(100) UNIQUE NOT NULL,
-                category VARCHAR(100) NOT NULL,
-                quantity INT NOT NULL DEFAULT 0 CHECK (quantity >= 0),
-                unit VARCHAR(50) NOT NULL DEFAULT 'pcs',
-                minimum_stock INT NOT NULL DEFAULT 10 CHECK (minimum_stock >= 0),
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS master_components (
+                uid VARCHAR(100) PRIMARY KEY,
+                description TEXT NOT NULL,
+                make VARCHAR(255),
+                manufacturer VARCHAR(255),
+                active BOOLEAN NOT NULL DEFAULT TRUE
             );
         `);
 
-        // Create requests
+        // 2. Create pcb_boards table
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS pcb_boards (
+                part_code VARCHAR(100) PRIMARY KEY,
+                board VARCHAR(255) NOT NULL
+            );
+        `);
+
+        // 3. Create pcb_component_mapping table
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS pcb_component_mapping (
+                new_part_code VARCHAR(100) PRIMARY KEY,
+                part_code VARCHAR(100) NOT NULL REFERENCES pcb_boards(part_code) ON DELETE CASCADE,
+                location VARCHAR(100) NOT NULL,
+                uid VARCHAR(100) REFERENCES master_components(uid) ON DELETE SET NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_mapping_lookup ON pcb_component_mapping(part_code, location);
+        `);
+
+        // 4. Create consumption_history table
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS consumption_history (
+                id SERIAL PRIMARY KEY,
+                uid VARCHAR(100) NOT NULL REFERENCES master_components(uid) ON DELETE CASCADE,
+                part_code VARCHAR(100) NOT NULL REFERENCES pcb_boards(part_code) ON DELETE CASCADE,
+                location VARCHAR(100) NOT NULL,
+                quantity INT NOT NULL CHECK (quantity > 0),
+                user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                remarks TEXT
+            );
+        `);
+
+        // 5. Create bom_imports table
+        await client.query(`
+            CREATE TABLE IF NOT EXISTS bom_imports (
+                id SERIAL PRIMARY KEY,
+                import_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                filename VARCHAR(255) NOT NULL,
+                total_rows INT NOT NULL,
+                imported INT NOT NULL,
+                updated INT NOT NULL,
+                skipped INT NOT NULL,
+                errors TEXT,
+                status VARCHAR(50) NOT NULL
+            );
+        `);
+
+        // 6. Create requests table (base)
         await client.query(`
             CREATE TABLE IF NOT EXISTS requests (
                 id SERIAL PRIMARY KEY,
@@ -322,23 +366,147 @@ async function initializeInventorySystem(pool) {
                 request_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 status VARCHAR(50) NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Approved', 'Rejected', 'Completed')),
                 pcb_part_code VARCHAR(100),
-                pcb_sr_no VARCHAR(100)
+                pcb_sr_no VARCHAR(100),
+                client_lot_no VARCHAR(100)
             );
             ALTER TABLE requests ADD COLUMN IF NOT EXISTS pcb_part_code VARCHAR(100);
             ALTER TABLE requests ADD COLUMN IF NOT EXISTS pcb_sr_no VARCHAR(100);
+            ALTER TABLE requests ADD COLUMN IF NOT EXISTS client_lot_no VARCHAR(100);
         `);
 
-        // Create request_items
-        await client.query(`
-            CREATE TABLE IF NOT EXISTS request_items (
-                id SERIAL PRIMARY KEY,
-                request_id INT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
-                inventory_id INT NOT NULL REFERENCES inventory(id) ON DELETE CASCADE,
-                requested_quantity INT NOT NULL CHECK (requested_quantity > 0)
-            );
+        // Check if old inventory table format exists and needs migrating
+        const checkCols = await client.query(`
+            SELECT column_name 
+            FROM information_schema.columns 
+            WHERE table_name = 'inventory' AND column_name = 'part_code'
         `);
 
-        // Create allocations
+        if (checkCols.rowCount > 0) {
+            console.log('🔄 Old inventory table detected! Migrating to new UID-based schema...');
+            
+            // Seed the 4 old parts in master_components first
+            await client.query(`
+                INSERT INTO master_components (uid, description, make, manufacturer, active)
+                VALUES 
+                ('UID00096', 'STM8S003F3P , low-cost 8-bit ', NULL, NULL, TRUE),
+                ('UID00095', 'DRV10983 , 3-phase BLDC motor driver', NULL, NULL, TRUE),
+                ('UID_SA0025', 'Electrolytic Capacitor 10uF (450V)', NULL, NULL, TRUE),
+                ('UID00070', '  10kΩ  ±5% ( 103 ) ', NULL, NULL, TRUE)
+                ON CONFLICT (uid) DO NOTHING;
+            `);
+
+            // Seed board records for foreign key checks
+            await client.query(`
+                INSERT INTO pcb_boards (part_code, board)
+                VALUES 
+                ('SA0019', 'GV2 Main PCB'),
+                ('SA0021', 'GV2 Regulator 1200'),
+                ('SA0025', 'Capacitor Board'),
+                ('SA0030', 'Resistor Board')
+                ON CONFLICT (part_code) DO NOTHING;
+            `);
+
+            // Create request_items table if not exists or add uid column
+            await client.query(`
+                CREATE TABLE IF NOT EXISTS request_items (
+                    id SERIAL PRIMARY KEY,
+                    request_id INT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+                    inventory_id INT,
+                    requested_quantity INT NOT NULL CHECK (requested_quantity > 0)
+                );
+                ALTER TABLE request_items ADD COLUMN IF NOT EXISTS uid VARCHAR(100);
+            `);
+
+            // Update request_items to map old inventory_id to new uid
+            await client.query(`
+                UPDATE request_items ri
+                SET uid = (
+                    SELECT CASE 
+                        WHEN inv.part_code = 'SA0019' THEN 'UID00096'
+                        WHEN inv.part_code = 'SA0021' THEN 'UID00095'
+                        WHEN inv.part_code = 'SA0025' THEN 'UID_SA0025'
+                        WHEN inv.part_code = 'SA0030' THEN 'UID00070'
+                        ELSE NULL
+                    END
+                    FROM inventory inv
+                    WHERE inv.id = ri.inventory_id
+                )
+                WHERE ri.uid IS NULL;
+            `);
+
+            // Fallback for any other items
+            await client.query(`
+                UPDATE request_items SET uid = 'UID00096' WHERE uid IS NULL;
+            `);
+
+            // Drop foreign key to old inventory
+            await client.query(`
+                ALTER TABLE request_items DROP CONSTRAINT IF EXISTS request_items_inventory_id_fkey;
+            `);
+
+            // Add constraint to new master_components
+            await client.query(`
+                ALTER TABLE request_items ALTER COLUMN uid SET NOT NULL;
+                ALTER TABLE request_items DROP CONSTRAINT IF EXISTS fk_request_items_uid;
+                ALTER TABLE request_items ADD CONSTRAINT fk_request_items_uid FOREIGN KEY (uid) REFERENCES master_components(uid) ON DELETE CASCADE;
+            `);
+
+            // Rename inventory to inventory_old
+            await client.query(`
+                ALTER TABLE inventory RENAME TO inventory_old;
+            `);
+
+            // Create new inventory table
+            await client.query(`
+                CREATE TABLE inventory (
+                    uid VARCHAR(100) PRIMARY KEY REFERENCES master_components(uid) ON DELETE CASCADE,
+                    available_quantity INT NOT NULL DEFAULT 0 CHECK (available_quantity >= 0),
+                    minimum_quantity INT NOT NULL DEFAULT 10 CHECK (minimum_quantity >= 0),
+                    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            `);
+
+            // Move the quantities
+            await client.query(`
+                INSERT INTO inventory (uid, available_quantity, minimum_quantity)
+                VALUES 
+                ('UID00096', COALESCE((SELECT quantity FROM inventory_old WHERE part_code = 'SA0019' LIMIT 1), 150), COALESCE((SELECT minimum_stock FROM inventory_old WHERE part_code = 'SA0019' LIMIT 1), 20)),
+                ('UID00095', COALESCE((SELECT quantity FROM inventory_old WHERE part_code = 'SA0021' LIMIT 1), 80),  COALESCE((SELECT minimum_stock FROM inventory_old WHERE part_code = 'SA0021' LIMIT 1), 10)),
+                ('UID_SA0025', COALESCE((SELECT quantity FROM inventory_old WHERE part_code = 'SA0025' LIMIT 1), 500), COALESCE((SELECT minimum_stock FROM inventory_old WHERE part_code = 'SA0025' LIMIT 1), 50)),
+                ('UID00070', COALESCE((SELECT quantity FROM inventory_old WHERE part_code = 'SA0030' LIMIT 1), 1000), COALESCE((SELECT minimum_stock FROM inventory_old WHERE part_code = 'SA0030' LIMIT 1), 100))
+                ON CONFLICT (uid) DO UPDATE 
+                SET available_quantity = EXCLUDED.available_quantity, minimum_quantity = EXCLUDED.minimum_quantity;
+            `);
+
+            // Drop column inventory_id and temporary table
+            await client.query(`
+                ALTER TABLE request_items DROP COLUMN IF EXISTS inventory_id;
+                DROP TABLE IF EXISTS inventory_old CASCADE;
+            `);
+
+            console.log('✅ Old inventory migration complete.');
+        } else {
+            // New database setup
+            await client.query(`
+                CREATE TABLE IF NOT EXISTS inventory (
+                    uid VARCHAR(100) PRIMARY KEY REFERENCES master_components(uid) ON DELETE CASCADE,
+                    available_quantity INT NOT NULL DEFAULT 0 CHECK (available_quantity >= 0),
+                    minimum_quantity INT NOT NULL DEFAULT 10 CHECK (minimum_quantity >= 0),
+                    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            `);
+
+            await client.query(`
+                CREATE TABLE IF NOT EXISTS request_items (
+                    id SERIAL PRIMARY KEY,
+                    request_id INT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+                    uid VARCHAR(100) NOT NULL REFERENCES master_components(uid) ON DELETE CASCADE,
+                    requested_quantity INT NOT NULL CHECK (requested_quantity > 0)
+                );
+            `);
+        }
+
+        // Create allocations table
         await client.query(`
             CREATE TABLE IF NOT EXISTS allocations (
                 id SERIAL PRIMARY KEY,
@@ -349,7 +517,7 @@ async function initializeInventorySystem(pool) {
             );
         `);
 
-        // Create usage
+        // Create usage table
         await client.query(`
             CREATE TABLE IF NOT EXISTS usage (
                 id SERIAL PRIMARY KEY,
@@ -359,25 +527,19 @@ async function initializeInventorySystem(pool) {
             );
         `);
 
-        // Indexes
+        // Ensure request_items has location column
         await client.query(`
-            CREATE INDEX IF NOT EXISTS idx_inventory_part_code ON inventory(part_code);
+            ALTER TABLE request_items ADD COLUMN IF NOT EXISTS location VARCHAR(100);
+        `);
+
+        // Indexes for performance
+        await client.query(`
             CREATE INDEX IF NOT EXISTS idx_requests_electrician ON requests(electrician_id);
             CREATE INDEX IF NOT EXISTS idx_requests_status ON requests(status);
             CREATE INDEX IF NOT EXISTS idx_request_items_request ON request_items(request_id);
+            CREATE INDEX IF NOT EXISTS idx_request_items_uid ON request_items(uid);
             CREATE INDEX IF NOT EXISTS idx_allocations_request_item ON allocations(request_item_id);
             CREATE INDEX IF NOT EXISTS idx_usage_allocation ON usage(allocation_id);
-        `);
-
-        // Seed data
-        await client.query(`
-            INSERT INTO inventory (part_name, part_code, category, quantity, unit, minimum_stock)
-            VALUES 
-            ('STM8s Microcontroller Chip', 'SA0019', 'IC', 150, 'pcs', 20),
-            ('DRV10983 Motor Driver IC', 'SA0021', 'Driver IC', 80, 'pcs', 10),
-            ('Electrolytic Capacitor 10uF (450V)', 'SA0025', 'Capacitor', 500, 'pcs', 50),
-            ('Thick Film Resistor 10k Ohm', 'SA0030', 'Resistor', 1000, 'pcs', 100)
-            ON CONFLICT (part_code) DO NOTHING;
         `);
 
         await client.query('COMMIT');

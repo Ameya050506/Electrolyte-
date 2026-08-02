@@ -52,6 +52,16 @@ module.exports = (pool) => {
             const pcbPartCode = pcbRes.rows[0].part_code;
 
             let userId = req.user?.id;
+            if (req.user?.role === 'admin') {
+                // If admin saves, try to deduct from the technician who has the allocation for this PCB
+                const ownerRes = await client.query(
+                    'SELECT electrician_id FROM requests WHERE pcb_sr_no = $1 AND client_lot_no = $2 AND status = \'Approved\' LIMIT 1',
+                    [serialNumber, clientLotNo]
+                );
+                if (ownerRes.rowCount > 0) {
+                    userId = ownerRes.rows[0].electrician_id;
+                }
+            }
             if (!userId && data.debug_engineer) {
                 const userRes = await client.query('SELECT id FROM users WHERE name ILIKE $1 OR email ILIKE $1 LIMIT 1', [data.debug_engineer]);
                 if (userRes.rowCount > 0) {
@@ -94,10 +104,19 @@ module.exports = (pool) => {
                               AND (inv.category ILIKE $2 OR inv.part_name ILIKE $3)
                               AND al.allocated_quantity > COALESCE(us.used_quantity, 0)
                               AND (r.pcb_part_code = $4 OR r.pcb_part_code IS NULL)
-                            ORDER BY (CASE WHEN r.pcb_part_code = $4 THEN 1 ELSE 0 END) DESC, r.request_date ASC
+                              AND (r.pcb_sr_no = $5 OR r.pcb_sr_no IS NULL)
+                              AND (r.client_lot_no = $6 OR r.client_lot_no IS NULL)
+                            ORDER BY 
+                              (CASE 
+                                   WHEN r.pcb_sr_no = $5 AND r.client_lot_no = $6 THEN 3
+                                   WHEN r.pcb_sr_no = $5 THEN 2
+                                   WHEN r.pcb_part_code = $4 THEN 1
+                                   ELSE 0 
+                               END) DESC, 
+                              r.request_date ASC
                             LIMIT 1
                         `;
-                        const allocRes = await client.query(allocQuery, [userId, categoryPattern, namePattern, pcbPartCode]);
+                        const allocRes = await client.query(allocQuery, [userId, categoryPattern, namePattern, pcbPartCode, serialNumber, clientLotNo]);
                         if (allocRes.rowCount > 0) {
                             const alloc = allocRes.rows[0];
                             const newUsedQty = parseInt(alloc.used_quantity, 10) + 1;

@@ -89,7 +89,10 @@ class ManufacturingDataImporter {
         try {
             console.log(`  📖 Reading Excel file from upload...`);
             const workbook = xlsx.readFile(filePath);
-            const sheetName = workbook.SheetNames[1];
+            let sheetName = workbook.SheetNames[1];
+            if (!sheetName || !workbook.Sheets[sheetName]) {
+                sheetName = workbook.SheetNames[0];
+            }
             const rawData = xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: null });
 
             // Normalize Keys

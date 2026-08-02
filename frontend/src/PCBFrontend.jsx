@@ -426,7 +426,7 @@ const PCBFrontend = () => {
                               <thead>
                                 <tr>
                                   <th>Request Date</th>
-                                  <th>PCB Part Code</th>
+                                  <th>Target PCB</th>
                                   <th>Component Parts</th>
                                   <th className="text-center">Status</th>
                                 </tr>
@@ -435,7 +435,17 @@ const PCBFrontend = () => {
                                 {requests.slice(0, 10).map((r) => (
                                   <tr key={r.id}>
                                     <td className="font-monospace text-muted">{new Date(r.request_date).toLocaleString()}</td>
-                                    <td><code className="text-dark bg-light px-1.5 py-0.5 border rounded font-monospace">{r.pcb_part_code || 'N/A'}</code></td>
+                                    <td>
+                                      {r.pcb_sr_no ? (
+                                        <div className="d-flex flex-column gap-0.5 small">
+                                          <div><span className="text-muted">S/N:</span> <code className="text-dark bg-light px-1.5 py-0.5 border rounded font-monospace" style={{ fontSize: '0.74rem' }}>{r.pcb_sr_no}</code></div>
+                                          <div><span className="text-muted">Lot:</span> <code className="text-dark bg-light px-1.5 py-0.5 border rounded font-monospace" style={{ fontSize: '0.74rem' }}>{r.client_lot_no || 'NA'}</code></div>
+                                          <div><span className="text-muted">Model:</span> <span className="badge bg-secondary font-monospace" style={{ fontSize: '0.7rem' }}>{r.pcb_part_code}</span></div>
+                                        </div>
+                                      ) : (
+                                        <code className="text-dark bg-light px-1.5 py-0.5 border rounded font-monospace">{r.pcb_part_code || 'N/A'}</code>
+                                      )}
+                                    </td>
                                     <td>
                                       <div className="d-flex flex-column gap-1">
                                         {r.items?.map((item, idx) => (
